@@ -1,0 +1,22 @@
+[
+	{
+		"name": "Local OpenAI-compatible",
+		"kind": "openai-compatible",
+		"baseUrl": "http://host.docker.internal:1234/v1",
+		"enabled": true
+	},
+	{
+		"name": "OpenAI",
+		"kind": "openai-compatible",
+		"baseUrl": "https://api.openai.com/v1",
+		"enabled": true,
+		"apiKeyEnv": "OPENAI_API_KEY"
+	},
+	{
+		"name": "Anthropic",
+		"kind": "anthropic-compatible",
+		"baseUrl": "https://api.anthropic.com",
+		"enabled": true,
+		"apiKeyEnv": "ANTHROPIC_API_KEY"
+	}
+]
