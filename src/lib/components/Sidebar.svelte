@@ -59,16 +59,14 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div
-	class="scrim"
-	class:show={open}
+	class="scrim {open ? 'show' : ''}"
 	aria-hidden={!open}
 	onclick={() => onClose()}
 ></div>
 
-<aside
+<div
 	bind:this={drawerEl}
-	class="drawer glass"
-	class:open
+	class="drawer glass {open ? 'open' : ''}"
 	role="dialog"
 	aria-modal="true"
 	aria-label="Conversation history"
@@ -82,8 +80,7 @@
 	<nav class="conv-list" aria-label="Conversations">
 		{#each conversations as conversation (conversation.id)}
 			<button
-				class="conv-item"
-				class:active={conversation.id === activeId}
+				class="conv-item {conversation.id === activeId ? 'active' : ''}"
 				aria-current={conversation.id === activeId ? "true" : undefined}
 				onclick={() => onSelect(conversation.id)}
 			>
@@ -99,7 +96,7 @@
 			Settings
 		</a>
 	</footer>
-</aside>
+</div>
 
 <style>
 	.scrim {

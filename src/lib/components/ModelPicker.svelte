@@ -28,6 +28,12 @@
 		return selected?.providerId === row.group.providerId && selected?.modelId === row.modelId;
 	}
 
+	function rowIndex(group: ModelGroup, modelId: string): number {
+		return rows.findIndex(
+			(row) => row.group.providerId === group.providerId && row.modelId === modelId
+		);
+	}
+
 	function closeMenu() {
 		open = false;
 		activeIndex = -1;
@@ -68,6 +74,12 @@
 	}
 
 	$effect(() => {
+		if (open && menuEl) {
+			menuEl.focus();
+		}
+	});
+
+	$effect(() => {
 		if (!open) return;
 		const handler = (event: MouseEvent) => {
 			if (
@@ -105,20 +117,18 @@
 			class="menu glass"
 			role="listbox"
 			aria-label="Models"
+			tabindex="0"
 			onkeydown={onMenuKeydown}
 		>
 			{#each groups as group (group.providerId)}
 				<div class="group-label">{group.name}</div>
 				{#each group.models as modelId (modelId)}
-					{@const row = { group, modelId }}
-					{@const index = rows.indexOf(row)}
 					<button
-						class="option"
-						class:active={index === activeIndex}
+						class="option {rowIndex(group, modelId) === activeIndex ? 'active' : ''}"
 						role="option"
-						aria-selected={isSelected(row)}
-						onclick={() => choose(row)}
-						onmouseenter={() => (activeIndex = index)}
+						aria-selected={isSelected({ group, modelId })}
+						onclick={() => choose({ group, modelId })}
+						onmouseenter={() => (activeIndex = rowIndex(group, modelId))}
 					>
 						{modelId}
 					</button>

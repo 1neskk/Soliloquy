@@ -70,6 +70,9 @@
 	}
 </script>
 
+<!-- Delegation only: every click target inside is a real <button>. -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div bind:this={containerEl} class="messages" onclick={onContainerClick}>
 	{#each messages as message (message.id)}
 		<section class="message" aria-label={labelFor(message)}>

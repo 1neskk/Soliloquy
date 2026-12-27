@@ -93,7 +93,15 @@
 		}
 	});
 
+	function cancelStream() {
+		if (phase.phase === "streaming") {
+			phase.abort.abort();
+			phase = { phase: "idle" };
+		}
+	}
+
 	async function selectConversation(id: ConversationId) {
+		cancelStream();
 		try {
 			const res = await fetch(`/api/conversations/${id}`);
 			if (!res.ok) return;
@@ -114,9 +122,9 @@
 	}
 
 	function newChat() {
+		cancelStream();
 		activeConversationId = null;
 		messages = [];
-		phase = { phase: "idle" };
 		closeDrawer();
 	}
 
