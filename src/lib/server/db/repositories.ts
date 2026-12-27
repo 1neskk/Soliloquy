@@ -250,9 +250,15 @@ export function createRepositories(db: AppDatabase) {
 				if (!existing) {
 					return;
 				}
+				// Strictly newer than every conversation, not just this one, so a
+				// touch always moves the conversation to the front of list().
+				const globalMax = db.$client
+					.prepare("SELECT MAX(updated_at) AS max FROM conversations")
+					.get() as { max: string | null };
 				const next = Math.max(
 					Date.now(),
-					new Date(existing.updatedAt).getTime() + 1
+					new Date(existing.updatedAt).getTime() + 1,
+					globalMax.max ? new Date(globalMax.max).getTime() + 1 : 0
 				);
 				db.update(conversations)
 					.set({ updatedAt: new Date(next).toISOString() })
