@@ -165,7 +165,7 @@
 				createdAt: now
 			});
 		}
-		const placeholder: Message = {
+		messages.push({
 			id: asMessageId(crypto.randomUUID()),
 			conversationId,
 			role: "assistant",
@@ -173,8 +173,9 @@
 			model,
 			status: "streaming",
 			createdAt: now
-		};
-		messages.push(placeholder);
+		});
+		// Access through the $state proxy so mutations stay reactive.
+		const placeholder = messages[messages.length - 1];
 		await tick();
 		scrollToBottom();
 
