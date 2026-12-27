@@ -1,0 +1,35 @@
+# PR-4 perf notes
+
+Measured 2026-12-27 against the production build (`node build`, adapter-node)
+with a local mock OpenAI-compatible provider on 127.0.0.1:4781, seeded via
+`PROVIDERS_CONFIG_PATH`, temp `DATABASE_PATH`, headless Chrome via CDP.
+
+## First-token render
+
+Send click to first assistant `.message-body` text appearing in the DOM.
+3 runs: 179 ms, 172 ms, 186 ms. Median 179 ms. Plan target: <300 ms.
+
+Limiters: the mock delays its first token by 150 ms server-side, so most of
+the number is mock latency, not client cost. DOM polling interval was 20 ms,
+so each measurement carries up to 20 ms of polling overhead.
+
+## Initial JS bundle
+
+Client JS under `.svelte-kit/output/client`, gzip level 9.
+
+- All client JS files (14): 209.5 KiB gzip.
+- Initial load (excluding the lazy `highlight.js/lib/common` chunk,
+  57.7 KiB gzip, loaded via dynamic import on first code block): 151.8 KiB gzip.
+  Plan target: <200 KB gzip.
+
+## KaTeX rendering
+
+`marked` + `mathExtension` rendering a message with 20 formulas (10 inline,
+10 display). 5 runs, Node: 1.9, 2.2, 2.5, 3.0, 28.0 ms. Median 2.5 ms.
+Plan target: <100 ms. The 28.0 ms outlier is the first (cold) run.
+
+## Browser drive
+
+10/10 checks passed: hydration, model picker, 3 full streams, KaTeX inline and
+display rendering, stop mid-stream (Stopped label + partial text), reload
+restores conversation list and messages.
