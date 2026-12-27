@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import type {
 	Conversation,
 	ConversationId,
@@ -117,7 +117,7 @@ export function createRepositories(db: AppDatabase) {
 				return db
 					.select()
 					.from(providers)
-					.orderBy(asc(providers.createdAt))
+					.orderBy(asc(providers.createdAt), sql`rowid ASC`)
 					.all()
 					.map(toProviderSummary);
 			},
@@ -203,7 +203,7 @@ export function createRepositories(db: AppDatabase) {
 				return db
 					.select()
 					.from(conversations)
-					.orderBy(desc(conversations.updatedAt), desc(conversations.createdAt))
+					.orderBy(desc(conversations.updatedAt), sql`rowid DESC`)
 					.all()
 					.map(toConversation);
 			},
