@@ -1,0 +1,85 @@
+# Operations
+
+This file covers running the app. `docs/plan.md` owns behavior and data shapes. `docs/design.md` owns how it looks.
+
+## Seed config
+
+The seed config is a JSON file mounted at `/app/config/providers.json`. Copy `config/providers.example.json` to `config/providers.json` and edit it. The example is committed. The copy is not. `config/providers.json` is in `.gitignore`.
+
+The file is either an array of entries or an object with a `providers` array. Both forms parse the same.
+
+Each entry has these fields.
+
+- `name`. Display name. Required.
+- `kind`. Either `openai-compatible` or `anthropic-compatible`. Required.
+- `baseUrl`. Provider base URL. Required. Use `http://host.docker.internal:<port>/v1` for a local OpenAI-compatible server on the host. Compose maps `host.docker.internal` to the host gateway.
+- `enabled`. Defaults to `true`.
+- `apiKeyEnv`. Name of an environment variable that holds the key. Omit it for a provider with no key, such as a local server. Never put a literal key in the file.
+
+Seeding runs on startup only when the providers table is empty. On a normal install that means the first startup. After seeding, the seed config does nothing while providers exist. Edit providers in the settings UI instead. Seeding is safe to run twice because it checks for existing rows first.
+
+## PROVIDER_KEY_SECRET
+
+`PROVIDER_KEY_SECRET` encrypts provider keys at rest with AES-256-GCM. It must be a base64-encoded 32-byte value.
+
+Generate one with `openssl rand -base64 32`. Put it in `.env` in the checkout root. Compose loads `.env` into the container. Keep the file out of git. It is covered by `.env*` in `.gitignore`.
+
+The server fails the first request with a clear error when the variable is missing, not valid base64, or does not decode to exactly 32 bytes. It does not fail lazily on first key use.
+
+Rotation. Changing `PROVIDER_KEY_SECRET` makes stored keys unreadable. There is no rotation tooling. Re-enter the keys from the settings UI after changing the secret.
+
+## .env handling
+
+Compose reads `.env` for variable substitution and loads it into the container with `env_file`. The `env_file` entry is optional, so `docker compose up -d` still works without one. Put `PROVIDER_KEY_SECRET` and every `apiKeyEnv` name in it. Host environment variables take precedence over the file for the compose `environment` entries.
+
+## Settings UI
+
+After seeding, the settings UI at `/settings` is the only write path for providers. Add, edit, disable, test, and delete providers there. Changes take effect without restarting the container. The key field is write only. Leave it empty on edit to keep the stored key. Responses never contain a key.
+
+## tailscale serve
+
+The app binds to `127.0.0.1:3000` only. Nothing listens on the LAN.
+
+Run `tailscale serve --bg http://127.0.0.1:3000` on the host. The app then opens from other tailnet devices through the host's tailnet address. There is no app auth. Anyone on the tailnet can use it.
+
+## Healthcheck
+
+Compose healthchecks `http://127.0.0.1:3000/api/health` from inside the container with `node fetch`. Interval 10 seconds, timeout 5 seconds, 3 retries, 10 second start period. `docker compose ps` shows the container as `healthy` when the endpoint returns 200.
+
+## Backup
+
+Back up the database with `scripts/backup.sh`. It uses `sqlite3 .backup`, which is safe while the app runs in WAL mode. It writes `chat-YYYYMMDD-HHMMSS.db` to `BACKUP_DIR` and prints the path.
+
+`DATABASE_PATH` defaults to `./data/chat.db`. `BACKUP_DIR` defaults to `./backups`. Compose sets `DATABASE_PATH` to `/app/data/chat.db` and `BACKUP_DIR` to `/app/backups`, a named volume.
+
+On the host, `sqlite3` must be installed.
+
+```sh
+./scripts/backup.sh
+```
+
+Inside the container, `sqlite3` is installed in the image.
+
+```sh
+docker compose exec app ./scripts/backup.sh
+```
+
+The backup contains encrypted keys only. It is not a plaintext export. Restore it with the same `PROVIDER_KEY_SECRET` that encrypted the keys, or re-enter the keys from the settings UI.
+
+## Restore
+
+Stop the app first. `docker compose down` keeps the data and backup volumes.
+
+Find the data volume name with `docker volume ls`. It is `<project>_chat-data`. Copy the backup over the database file inside that volume with a one-off container, for example.
+
+```sh
+docker run --rm -v <project>_chat-data:/app/data -v "$PWD/backups:/backups:ro" alpine cp /backups/chat-YYYYMMDD-HHMMSS.db /app/data/chat.db
+```
+
+Start the app again with `docker compose up -d`. Check `docker compose ps` for `healthy` and open the app. Verify the provider list in the settings UI.
+
+## Troubleshooting
+
+A missing `apiKeyEnv` variable fails startup with an error that names the variable and the provider. Set the variable in `.env` and restart. The same applies to `PROVIDER_KEY_SECRET`. The error says whether it is not set, not valid base64, or the wrong length.
+
+A provider that was in the seed config but is missing from the list was seeded once already. The seed config only fills an empty providers table. Add the provider from the settings UI.

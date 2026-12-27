@@ -1,0 +1,64 @@
+# llm-chat
+
+A personal chat interface for one user. It streams replies, keeps conversation history in SQLite, and talks to local and cloud model providers through one provider abstraction. It runs in Docker and serves only through the tailnet. There is no app auth. The tailnet is the only gate.
+
+## Quickstart
+
+Generate the encryption secret.
+
+```sh
+openssl rand -base64 32
+```
+
+Copy the example seed config and edit it for your providers.
+
+```sh
+cp config/providers.example.json config/providers.json
+```
+
+Create `.env` in the checkout root. Put the generated secret and the key variables your seed config references in it.
+
+```sh
+PROVIDER_KEY_SECRET=<generated value>
+OPENAI_API_KEY=<key>
+ANTHROPIC_API_KEY=<key>
+```
+
+Build and start the app.
+
+```sh
+docker compose up -d
+```
+
+Expose it on the tailnet.
+
+```sh
+tailscale serve --bg http://127.0.0.1:3000
+```
+
+Open the app from another tailnet device. The seed config fills the provider list on first startup. Add or change providers from the settings page after that.
+
+## Settings
+
+The settings page at `/settings` lists providers. Add, edit, disable, and test providers there. The API key field is write only. Leave it empty on edit to keep the stored key. Responses never contain a key. See `docs/operations.md`.
+
+## Backup
+
+Back up the SQLite database with `scripts/backup.sh`. It writes a timestamped copy with SQLite backup. Run it on the host or inside the container with `docker compose exec app ./scripts/backup.sh`. See `docs/operations.md` for the restore procedure.
+
+## Development
+
+```sh
+pnpm install
+pnpm dev
+pnpm check
+pnpm lint
+pnpm test
+pnpm build
+```
+
+## Docs
+
+- `docs/operations.md` covers seed config, `PROVIDER_KEY_SECRET`, the settings UI, `tailscale serve`, healthchecks, and backup and restore.
+- `docs/plan.md` is the build plan and the PR breakdown.
+- `docs/design.md` owns the visual direction.
