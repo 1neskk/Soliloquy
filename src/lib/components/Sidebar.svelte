@@ -1,0 +1,225 @@
+<script lang="ts">
+	import type { Conversation, ConversationId } from "$lib/domain/types";
+
+	interface Props {
+		open: boolean;
+		conversations: Conversation[];
+		activeId: ConversationId | null;
+		onSelect: (id: ConversationId) => void;
+		onNewChat: () => void;
+		onClose: () => void;
+	}
+
+	let { open, conversations, activeId, onSelect, onNewChat, onClose }: Props = $props();
+
+	let drawerEl: HTMLElement | undefined = $state();
+
+	function relativeTime(iso: string): string {
+		const date = new Date(iso);
+		const now = new Date();
+		const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+		const diffDays = Math.round((dayStart(now) - dayStart(date)) / 86_400_000);
+		if (diffDays === 0) return "Today";
+		if (diffDays === 1) return "Yesterday";
+		return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+	}
+
+	function handleKeydown(event: KeyboardEvent) {
+		if (!open) return;
+		if (event.key === "Escape") {
+			event.preventDefault();
+			onClose();
+			return;
+		}
+		if (event.key === "Tab" && drawerEl) {
+			const focusable = Array.from(
+				drawerEl.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
+			).filter((el) => !el.hasAttribute("disabled"));
+			if (focusable.length === 0) return;
+			const first = focusable[0];
+			const last = focusable[focusable.length - 1];
+			if (event.shiftKey && document.activeElement === first) {
+				event.preventDefault();
+				last.focus();
+			} else if (!event.shiftKey && document.activeElement === last) {
+				event.preventDefault();
+				first.focus();
+			}
+		}
+	}
+
+	$effect(() => {
+		if (open && drawerEl) {
+			const first = drawerEl.querySelector<HTMLElement>("button");
+			first?.focus();
+		}
+	});
+</script>
+
+<svelte:window onkeydown={handleKeydown} />
+
+<div
+	class="scrim"
+	class:show={open}
+	aria-hidden={!open}
+	onclick={() => onClose()}
+></div>
+
+<aside
+	bind:this={drawerEl}
+	class="drawer glass"
+	class:open
+	role="dialog"
+	aria-modal="true"
+	aria-label="Conversation history"
+	aria-hidden={!open}
+	inert={!open}
+>
+	<button class="new-chat" onclick={onNewChat}>
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+		New chat
+	</button>
+	<nav class="conv-list" aria-label="Conversations">
+		{#each conversations as conversation (conversation.id)}
+			<button
+				class="conv-item"
+				class:active={conversation.id === activeId}
+				aria-current={conversation.id === activeId ? "true" : undefined}
+				onclick={() => onSelect(conversation.id)}
+			>
+				<div class="title">{conversation.title}</div>
+				<div class="when">{relativeTime(conversation.updatedAt)}</div>
+			</button>
+		{/each}
+	</nav>
+	<footer>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- /settings route lands in PR-5 -->
+		<a class="settings-link" href="/settings">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg>
+			Settings
+		</a>
+	</footer>
+</aside>
+
+<style>
+	.scrim {
+		position: fixed;
+		inset: 0;
+		background: var(--scrim);
+		opacity: 0;
+		pointer-events: none;
+		z-index: 30;
+		transition: opacity 180ms ease;
+	}
+
+	.scrim.show {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	.drawer {
+		position: fixed;
+		top: 0;
+		left: 0;
+		bottom: 0;
+		z-index: 40;
+		width: min(300px, 85vw);
+		padding: calc(16px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+		padding-left: calc(12px + env(safe-area-inset-left, 0px));
+		border-radius: 0 16px 16px 0;
+		border-left: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		transform: translateX(-105%);
+		transition: transform 180ms ease-out;
+	}
+
+	.drawer.open {
+		transform: none;
+	}
+
+	.new-chat {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 40px;
+		padding: 0 14px;
+		border-radius: 10px;
+		background: var(--invert-bg);
+		color: var(--invert-fg);
+		font-weight: 500;
+		font-size: 14px;
+	}
+
+	.new-chat svg {
+		width: 16px;
+		height: 16px;
+	}
+
+	.conv-list {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		overflow-y: auto;
+		min-height: 0;
+	}
+
+	.conv-item {
+		text-align: left;
+		padding: 10px 12px;
+		border-radius: 10px;
+		transition: background 150ms ease;
+	}
+
+	.conv-item:hover {
+		background: var(--surface-2);
+	}
+
+	.conv-item.active {
+		background: var(--surface-2);
+	}
+
+	.conv-item .title {
+		font-size: 14px;
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.conv-item .when {
+		font-size: 12px;
+		color: var(--text-3);
+		margin-top: 2px;
+	}
+
+	.drawer footer {
+		margin-top: auto;
+		border-top: 1px solid var(--hairline);
+		padding-top: 8px;
+	}
+
+	.settings-link {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 12px;
+		border-radius: 10px;
+		font-size: 14px;
+		font-weight: 500;
+		width: 100%;
+		text-align: left;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.settings-link:hover {
+		background: var(--surface-2);
+	}
+
+	.settings-link svg {
+		width: 16px;
+		height: 16px;
+	}
+</style>
