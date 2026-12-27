@@ -22,6 +22,7 @@ RUN pnpm install --frozen-lockfile --prod
 ENV NODE_ENV=production
 
 COPY --from=build /app/build ./build
+COPY drizzle ./drizzle
 
 EXPOSE 3000
 
