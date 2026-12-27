@@ -126,14 +126,18 @@ async function* streamRun(
 		finalize("error", { phase: "error", message });
 		yield { type: "error", message };
 		return;
-	}
-
-	// The provider ended without a terminal event. Adapters return silently
-	// only when the signal aborted, so a silent end with a live signal is a
-	// completed stream that simply had no usage chunk.
-	if (signal.aborted) {
-		finalize("aborted", { phase: "aborted" });
-	} else {
-		finalize("complete", { phase: "done" });
+	} finally {
+		// A run still streaming here ended without a terminal event: the
+		// provider returned silently on abort, or the consumer abandoned the
+		// generator. Adapters return silently only when the signal aborted,
+		// so a silent end with a live signal is a completed stream that
+		// simply had no usage chunk.
+		if (state.phase === "streaming") {
+			if (signal.aborted) {
+				finalize("aborted", { phase: "aborted" });
+			} else {
+				finalize("complete", { phase: "done" });
+			}
+		}
 	}
 }

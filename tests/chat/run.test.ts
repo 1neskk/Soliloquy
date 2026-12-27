@@ -275,4 +275,34 @@ describe("runChat", () => {
 		).toThrow(UnknownProviderError);
 		expect(repos.messages.listByConversation(conversation.id)).toEqual([]);
 	});
+
+	it("persists an aborted partial when the consumer abandons the generator", async () => {
+		const conversation = makeConversation();
+		const controller = new AbortController();
+		const iterator = runChat({
+			repositories: repos,
+			registry: registryFor(
+				scriptedProvider([
+					{ type: "token", text: "partial" },
+					{ type: "token", text: " never seen" },
+					{ type: "done" }
+				])
+			),
+			conversation,
+			content: "hi",
+			model,
+			signal: controller.signal
+		})[Symbol.asyncIterator]();
+		const first = await iterator.next();
+		expect(first.value).toEqual({ type: "token", text: "partial" });
+		// Client disconnect lands while the generator is suspended at a yield.
+		controller.abort();
+		await iterator.return?.();
+		const messages = repos.messages.listByConversation(conversation.id);
+		expect(messages[1]).toMatchObject({
+			role: "assistant",
+			content: "partial",
+			status: "aborted"
+		});
+	});
 });
