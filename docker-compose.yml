@@ -3,12 +3,31 @@ services:
     build: .
     ports:
       - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_PATH: /app/data/chat.db
+      BACKUP_DIR: /app/backups
       PROVIDERS_CONFIG_PATH: ${PROVIDERS_CONFIG_PATH:-/app/config/providers.json}
       PROVIDER_KEY_SECRET: ${PROVIDER_KEY_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
+      - ./config:/app/config:ro
       - chat-data:/app/data
+      - chat-backups:/app/backups
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((res) => { if (!res.ok) process.exit(1); }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   chat-data:
+  chat-backups:
