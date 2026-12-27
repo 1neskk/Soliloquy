@@ -79,7 +79,7 @@ describe("repositories", () => {
 		expect(history[0]).not.toHaveProperty("seq");
 	});
 
-	it("updates message status and touches conversation updatedAt", () => {
+	it("updates message content and status together and touches conversation updatedAt", () => {
 		const conversation = repos.conversations.create({
 			title: "status",
 			model: { providerId: asProviderId("p"), modelId: "m" },
@@ -91,8 +91,10 @@ describe("repositories", () => {
 			model: null,
 			status: "streaming"
 		});
-		repos.messages.updateStatus(message.id, "aborted");
-		expect(repos.messages.listByConversation(conversation.id)[0]?.status).toBe("aborted");
+		repos.messages.update(message.id, { content: "partial reply", status: "aborted" });
+		const updated = repos.messages.listByConversation(conversation.id)[0];
+		expect(updated?.content).toBe("partial reply");
+		expect(updated?.status).toBe("aborted");
 
 		const before = repos.conversations.get(conversation.id)?.updatedAt;
 		repos.conversations.touch(conversation.id);
