@@ -8,15 +8,15 @@ import type { ChatProvider, ProviderConfig } from "./types";
 export function createProviderRegistry(db: AppDatabase): {
 	reload(): void;
 	get(id: ProviderId): ChatProvider | undefined;
-	all(): { id: ProviderId; provider: ChatProvider }[];
+	all(): { id: ProviderId; name: string; provider: ChatProvider }[];
 } {
 	let byId = new Map<ProviderId, ChatProvider>();
-	let ordered: { id: ProviderId; provider: ChatProvider }[] = [];
+	let ordered: { id: ProviderId; name: string; provider: ChatProvider }[] = [];
 
 	function reload(): void {
 		const runtime = createRepositories(db).providers.listRuntime();
-		const built: { id: ProviderId; provider: ChatProvider }[] = runtime.map(
-			(entry) => {
+		const built: { id: ProviderId; name: string; provider: ChatProvider }[] =
+			runtime.map((entry) => {
 				const config: ProviderConfig = {
 					id: entry.id,
 					name: entry.name,
@@ -25,14 +25,21 @@ export function createProviderRegistry(db: AppDatabase): {
 					apiKey: entry.apiKey
 				};
 				if (entry.kind === "openai-compatible") {
-					return { id: entry.id, provider: createOpenAiProvider(config) };
+					return {
+						id: entry.id,
+						name: entry.name,
+						provider: createOpenAiProvider(config)
+					};
 				}
 				if (entry.kind === "anthropic-compatible") {
-					return { id: entry.id, provider: createAnthropicProvider(config) };
+					return {
+						id: entry.id,
+						name: entry.name,
+						provider: createAnthropicProvider(config)
+					};
 				}
 				throw new Error(`Unknown provider kind: ${entry.kind}`);
-			}
-		);
+			});
 		byId = new Map(built.map((entry) => [entry.id, entry.provider]));
 		ordered = built;
 	}
@@ -44,7 +51,7 @@ export function createProviderRegistry(db: AppDatabase): {
 		get(id: ProviderId): ChatProvider | undefined {
 			return byId.get(id);
 		},
-		all(): { id: ProviderId; provider: ChatProvider }[] {
+		all(): { id: ProviderId; name: string; provider: ChatProvider }[] {
 			return [...ordered];
 		}
 	};
