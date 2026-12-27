@@ -33,3 +33,22 @@ Plan target: <100 ms. The 28.0 ms outlier is the first (cold) run.
 10/10 checks passed: hydration, model picker, 3 full streams, KaTeX inline and
 display rendering, stop mid-stream (Stopped label + partial text), reload
 restores conversation list and messages.
+
+# PR-5 perf notes
+
+Measured 2026-12-27 against the production build (`node build`, adapter-node)
+with a local mock OpenAI-compatible provider on 127.0.0.1:4781, temp
+`DATABASE_PATH`, fresh `PROVIDER_KEY_SECRET`.
+
+## Test connection
+
+`POST /api/providers/[id]/test` via curl, 3 runs: 13.0 ms, 2.2 ms, 2.5 ms.
+Median 2.5 ms. Plan target: <500 ms excluding provider time. The mock is on
+loopback, so the number is mostly server overhead plus one local fetch; the
+first run carries connection warmup.
+
+## Browser drive
+
+6/6 checks passed: settings page renders with empty list, add via the form,
+Test shows both mock models inline, disable drops the provider from
+`/api/models`, delete with confirmation leaves an empty list.
