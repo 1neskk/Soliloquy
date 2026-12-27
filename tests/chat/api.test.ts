@@ -1,0 +1,247 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { asConversationId, type StreamEvent } from "../../src/lib/domain/types";
+import { closeDatabase, getDatabase, type AppDatabase } from "../../src/lib/server/db/client";
+import { createRepositories } from "../../src/lib/server/db/repositories";
+import {
+	GET as listConversations,
+	POST as createConversation
+} from "../../src/routes/api/conversations/+server";
+import { GET as getConversation } from "../../src/routes/api/conversations/[id]/+server";
+import { POST as postMessage } from "../../src/routes/api/conversations/[id]/messages/+server";
+import { GET as listModels } from "../../src/routes/api/models/+server";
+
+let dir: string;
+let db: AppDatabase;
+let server: Server;
+let savedSecret: string | undefined;
+let providerId: string;
+
+function startMockServer(): Promise<Server> {
+	const mock = createServer((request, response) => {
+		if (request.method === "GET" && request.url === "/models") {
+			response.writeHead(200, { "Content-Type": "application/json" });
+			response.end(JSON.stringify({ data: [{ id: "mock-model" }, { id: "mock-model-2" }] }));
+			return;
+		}
+		if (request.method === "POST" && request.url === "/chat/completions") {
+			response.writeHead(200, { "Content-Type": "text/event-stream" });
+			response.write(
+				'data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n'
+			);
+			// Slow second token so an abort test can disconnect mid-stream.
+			setTimeout(() => {
+				if (response.destroyed) {
+					return;
+				}
+				response.write(
+					'data: {"choices":[{"index":0,"delta":{"content":", world!"},"finish_reason":"stop"}]}\n\n'
+				);
+				response.write(
+					'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":3,"total_tokens":8}}\n\n'
+				);
+				response.write("data: [DONE]\n\n");
+				response.end();
+			}, 1000);
+			return;
+		}
+		response.writeHead(404);
+		response.end();
+	});
+	return new Promise((resolve, reject) => {
+		mock.once("error", reject);
+		mock.listen(0, "127.0.0.1", () => resolve(mock));
+	});
+}
+
+beforeEach(async () => {
+	savedSecret = process.env.PROVIDER_KEY_SECRET;
+	process.env.PROVIDER_KEY_SECRET = Buffer.from(randomBytes(32)).toString("base64");
+	dir = mkdtempSync(join(tmpdir(), "llm-chat-api-"));
+	process.env.DATABASE_PATH = join(dir, "test.db");
+	server = await startMockServer();
+	const port = (server.address() as AddressInfo).port;
+	db = getDatabase();
+	const provider = createRepositories(db).providers.create({
+		name: "mock",
+		kind: "openai-compatible",
+		baseUrl: `http://127.0.0.1:${port}`,
+		enabled: true,
+		apiKey: ""
+	});
+	providerId = provider.id;
+});
+
+afterEach(async () => {
+	server.closeAllConnections();
+	await new Promise<void>((resolve) => server.close(() => resolve()));
+	closeDatabase(db);
+	rmSync(dir, { recursive: true, force: true });
+	delete process.env.DATABASE_PATH;
+	if (savedSecret === undefined) {
+		delete process.env.PROVIDER_KEY_SECRET;
+	} else {
+		process.env.PROVIDER_KEY_SECRET = savedSecret;
+	}
+});
+
+function jsonRequest(body: unknown): Request {
+	return new Request("http://localhost/api", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body)
+	});
+}
+
+async function makeConversation(body: Record<string, unknown> = {}) {
+	const response = await createConversation({
+		request: jsonRequest({ model: { providerId, modelId: "mock-model" }, ...body })
+	});
+	expect(response.status).toBe(201);
+	return (await response.json()) as { id: string };
+}
+
+async function readSseEvents(response: Response): Promise<StreamEvent[]> {
+	const text = await response.text();
+	return text
+		.split("\n\n")
+		.filter((frame) => frame.startsWith("data: "))
+		.map((frame) => JSON.parse(frame.slice("data: ".length)) as StreamEvent);
+}
+
+describe("conversation endpoints", () => {
+	it("creates a conversation with defaults and lists it", async () => {
+		const created = await makeConversation();
+		expect(created.id).toBeTruthy();
+		const listed = (await listConversations().json()) as { id: string }[];
+		expect(listed.map((entry) => entry.id)).toContain(created.id);
+
+		const fetched = await getConversation({ params: { id: created.id } });
+		expect(fetched.status).toBe(200);
+		const body = (await fetched.json()) as { conversation: { title: string; systemPrompt: string }; messages: unknown[] };
+		expect(body.conversation.title).toBe("New conversation");
+		expect(body.conversation.systemPrompt).toBe("");
+		expect(body.messages).toEqual([]);
+	});
+
+	it("rejects an unknown provider and a malformed body", async () => {
+		const unknown = await createConversation({
+			request: jsonRequest({ model: { providerId: "nope", modelId: "mock-model" } })
+		});
+		expect(unknown.status).toBe(400);
+		const malformed = await createConversation({
+			request: jsonRequest({ model: { providerId } })
+		});
+		expect(malformed.status).toBe(400);
+	});
+
+	it("returns 404 for a missing conversation", async () => {
+		expect((await getConversation({ params: { id: "missing" } })).status).toBe(404);
+		const posted = await postMessage({
+			request: jsonRequest({ content: "hi" }),
+			params: { id: "missing" }
+		});
+		expect(posted.status).toBe(404);
+	});
+});
+
+describe("GET /api/models", () => {
+	it("lists models from enabled providers", async () => {
+		const response = await listModels();
+		expect(response.status).toBe(200);
+		await expect(response.json()).resolves.toEqual([
+			{ providerId, models: ["mock-model", "mock-model-2"] }
+		]);
+	});
+});
+
+describe("POST /api/conversations/[id]/messages", () => {
+	it("streams SSE frames and persists a complete assistant row", async () => {
+		const { id } = await makeConversation();
+		const response = await postMessage({
+			request: jsonRequest({ content: "Say hello" }),
+			params: { id }
+		});
+		expect(response.status).toBe(200);
+		expect(response.headers.get("Content-Type")).toBe("text/event-stream");
+		expect(response.headers.get("Cache-Control")).toBe("no-cache");
+		expect(await readSseEvents(response)).toEqual([
+			{ type: "token", text: "Hello" },
+			{ type: "token", text: ", world!" },
+			{
+				type: "done",
+				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+			}
+		]);
+		const messages = createRepositories(db).messages.listByConversation(
+			asConversationId(id)
+		);
+		expect(messages.map((message) => [message.role, message.content, message.status])).toEqual([
+			["user", "Say hello", "complete"],
+			["assistant", "Hello, world!", "complete"]
+		]);
+	});
+
+	it("rejects empty content and an unknown model override", async () => {
+		const { id } = await makeConversation();
+		expect(
+			(await postMessage({ request: jsonRequest({ content: "  " }), params: { id } })).status
+		).toBe(400);
+		expect(
+			(
+				await postMessage({
+					request: jsonRequest({
+						content: "hi",
+						model: { providerId: "nope", modelId: "mock-model" }
+					}),
+					params: { id }
+				})
+			).status
+		).toBe(400);
+	});
+
+	it("aborts the provider request on client disconnect and persists the partial row", async () => {
+		const { id } = await makeConversation();
+		const response = await postMessage({
+			request: jsonRequest({ content: "Say hello" }),
+			params: { id }
+		});
+		const reader = response.body!.getReader();
+		const decoder = new TextDecoder();
+		let buffer = "";
+		let first: StreamEvent | undefined;
+		while (!first) {
+			const { done, value } = await reader.read();
+			if (done) {
+				break;
+			}
+			buffer += decoder.decode(value, { stream: true });
+			const frameEnd = buffer.indexOf("\n\n");
+			if (frameEnd !== -1) {
+				first = JSON.parse(buffer.slice("data: ".length, frameEnd)) as StreamEvent;
+			}
+		}
+		expect(first).toEqual({ type: "token", text: "Hello" });
+		await reader.cancel();
+
+		const deadline = Date.now() + 3000;
+		let assistant: { content: string; status: string } | undefined;
+		while (Date.now() < deadline) {
+			const messages = createRepositories(db).messages.listByConversation(
+				asConversationId(id)
+			);
+			const row = messages.find((message) => message.role === "assistant");
+			if (row && row.status === "aborted") {
+				assistant = row;
+				break;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+		expect(assistant).toMatchObject({ content: "Hello", status: "aborted" });
+	});
+});
