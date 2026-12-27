@@ -209,8 +209,20 @@ export function createRepositories(db: AppDatabase) {
 			},
 
 			touch(id: ConversationId): void {
+				const existing = db
+					.select()
+					.from(conversations)
+					.where(eq(conversations.id, id))
+					.get();
+				if (!existing) {
+					return;
+				}
+				const next = Math.max(
+					Date.now(),
+					new Date(existing.updatedAt).getTime() + 1
+				);
 				db.update(conversations)
-					.set({ updatedAt: nowIso() })
+					.set({ updatedAt: new Date(next).toISOString() })
 					.where(eq(conversations.id, id))
 					.run();
 			}
