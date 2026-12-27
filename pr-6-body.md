@@ -1,7 +1,5 @@
 # Why
-PR-5 shipped provider settings. PR-6 makes a fresh checkout build and run
-with one command and documents the deploy from `docs/plan.md`. No git
-remote is configured, so this body is the PR record and nothing was pushed.
+PR-5 shipped provider settings. PR-6 makes a fresh checkout build and run with one command and documents the deploy from `docs/plan.md`. No git remote is configured, so this body is the PR record and nothing was pushed.
 
 ## What changed
 - Deploy: `docker-compose.yml` gains an optional `.env` `env_file`, a
@@ -20,8 +18,7 @@ remote is configured, so this body is the PR record and nothing was pushed.
   request instead of failing lazily.
 
 ## Scope
-Deploy and docs only. No chat or UI changes. Opening the app from a
-second tailnet device is unproven here and was not claimed.
+Deploy and docs only. No chat or UI changes. Opening the app from a second tailnet device is unproven here and was not claimed.
 
 ## Tradeoffs
 - Alpine 3.25 renamed the package: `sqlite3` no longer exists, `sqlite`
@@ -33,8 +30,7 @@ second tailnet device is unproven here and was not claimed.
   `PROVIDER_KEY_SECRET` requires re-entering keys.
 
 ## Blast Radius
-New files plus compose and Dockerfile changes. `hooks.server.ts` now
-fails fast on a missing or invalid secret, which previously surfaced later.
+New files plus compose and Dockerfile changes. `hooks.server.ts` now fails fast on a missing or invalid secret, which previously surfaced later.
 
 ## Verification
 `pnpm check` 0 errors, `pnpm lint` clean, `pnpm test` 84/84, `pnpm build`
