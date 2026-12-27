@@ -8,10 +8,10 @@ import type { ChatProvider, ProviderConfig } from "./types";
 export function createProviderRegistry(db: AppDatabase): {
 	reload(): void;
 	get(id: ProviderId): ChatProvider | undefined;
-	all(): ChatProvider[];
+	all(): { id: ProviderId; provider: ChatProvider }[];
 } {
 	let byId = new Map<ProviderId, ChatProvider>();
-	let ordered: ChatProvider[] = [];
+	let ordered: { id: ProviderId; provider: ChatProvider }[] = [];
 
 	function reload(): void {
 		const runtime = createRepositories(db).providers.listRuntime();
@@ -34,7 +34,7 @@ export function createProviderRegistry(db: AppDatabase): {
 			}
 		);
 		byId = new Map(built.map((entry) => [entry.id, entry.provider]));
-		ordered = built.map((entry) => entry.provider);
+		ordered = built;
 	}
 
 	reload();
@@ -44,7 +44,7 @@ export function createProviderRegistry(db: AppDatabase): {
 		get(id: ProviderId): ChatProvider | undefined {
 			return byId.get(id);
 		},
-		all(): ChatProvider[] {
+		all(): { id: ProviderId; provider: ChatProvider }[] {
 			return [...ordered];
 		}
 	};

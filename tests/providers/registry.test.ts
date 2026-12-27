@@ -65,6 +65,7 @@ describe("provider registry", () => {
 
 		const registry = createProviderRegistry(db);
 		expect(registry.all()).toHaveLength(2);
+		expect(registry.all().map((entry) => entry.id)).toEqual([openai.id, anthropic.id]);
 		expect(registry.get(openai.id)).toBeDefined();
 		expect(registry.get(anthropic.id)).toBeDefined();
 	});
