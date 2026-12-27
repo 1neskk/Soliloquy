@@ -11,8 +11,7 @@ PR-5 shipped provider settings. PR-6 makes a fresh checkout build and run with o
   literal keys) plus `tests/providers/seed-config.test.ts` running it
   through `parseSeedConfig`. `config/providers.json` and `backups/` are
   gitignored.
-- Backup: `scripts/backup.sh` writes a timestamped copy with
-  `sqlite3 .backup`, on the host or in the container.
+- Backup: `scripts/backup.sh` writes a timestamped copy with `sqlite3 .backup`, on the host or in the container.
 - Docs: `README.md` quickstart and `docs/operations.md` runbook.
 - Server: `ensureInitialized` validates `PROVIDER_KEY_SECRET` on the first
   request instead of failing lazily.
@@ -38,5 +37,4 @@ ok. Docker, prebuilt image: first 200 on `/api/health` 819 ms after `up`
 (target <10 s, see `perf-notes.md`). `/api/providers` returned the 3
 seeded providers with correct `hasKey` flags. In-container backup passed
 `PRAGMA integrity_check` and held 3 provider rows. Empty secret returned
-500 on the first request with the clear error. Test project torn down
-with `down -v`.
+500 on the first request with the clear error. Test project torn down with `down -v`.
