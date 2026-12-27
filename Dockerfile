@@ -14,7 +14,7 @@ FROM node:22-alpine AS runtime
 
 WORKDIR /app
 
-RUN apk add --no-cache sqlite3
+RUN apk add --no-cache sqlite
 
 RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
 
