@@ -116,7 +116,9 @@ describe("repositories", () => {
 	});
 
 	it("stores a provider key encrypted and never returns key material in summaries", () => {
-		const created = repos.providers.create(providerInput(), "plaintext-secret");
+		const created = repos.providers.create(
+			providerInput({ apiKey: "plaintext-secret" })
+		);
 		expect(created.hasKey).toBe(true);
 
 		const summary = repos.providers.get(created.id);
@@ -137,7 +139,7 @@ describe("repositories", () => {
 	});
 
 	it("treats an empty string key as no key", () => {
-		const created = repos.providers.create(providerInput(), "");
+		const created = repos.providers.create(providerInput());
 		expect(created.hasKey).toBe(false);
 		const raw = rawProviderRow(created.id);
 		expect(raw.encrypted_key).toBeNull();
@@ -145,17 +147,19 @@ describe("repositories", () => {
 	});
 
 	it("keeps the stored key on update with an empty key and replaces it with a new key", () => {
-		const created = repos.providers.create(providerInput(), "first-key");
+		const created = repos.providers.create(
+			providerInput({ apiKey: "first-key" })
+		);
 		const before = rawProviderRow(created.id);
 
-		repos.providers.update(created.id, providerInput({ name: "renamed" }), "");
+		repos.providers.update(created.id, providerInput({ name: "renamed" }));
 		expect(rawProviderRow(created.id)).toEqual(before);
 		expect(repos.providers.get(created.id)?.hasKey).toBe(true);
 
-		repos.providers.update(created.id, providerInput(), "keep");
-		expect(rawProviderRow(created.id)).toEqual(before);
-
-		repos.providers.update(created.id, providerInput(), "second-key");
+		repos.providers.update(
+			created.id,
+			providerInput({ apiKey: "second-key" })
+		);
 		const after = rawProviderRow(created.id);
 		expect(after.encrypted_key).not.toBe(before.encrypted_key);
 		expect(
@@ -164,9 +168,11 @@ describe("repositories", () => {
 	});
 
 	it("returns null for a missing provider update and false for a missing delete", () => {
-		expect(repos.providers.update(asProviderId("missing"), providerInput(), "")).toBeNull();
+		expect(
+			repos.providers.update(asProviderId("missing"), providerInput())
+		).toBeNull();
 		expect(repos.providers.delete(asProviderId("missing"))).toBe(false);
-		const created = repos.providers.create(providerInput(), null);
+		const created = repos.providers.create(providerInput());
 		expect(repos.providers.delete(created.id)).toBe(true);
 		expect(repos.providers.get(created.id)).toBeNull();
 	});

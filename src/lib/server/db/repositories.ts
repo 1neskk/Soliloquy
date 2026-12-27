@@ -93,10 +93,8 @@ function toMessage(row: MessageRow): Message {
 export function createRepositories(db: AppDatabase) {
 	return {
 		providers: {
-			create(input: ProviderInput, key: string | null): Provider {
-				const rawKey = key !== null ? key : input.apiKey;
-				const encrypted =
-					rawKey === null || rawKey === "" ? null : encryptKey(rawKey);
+			create(input: ProviderInput): Provider {
+				const encrypted = input.apiKey === "" ? null : encryptKey(input.apiKey);
 				const now = nowIso();
 				const row: ProviderRow = {
 					id: randomUUID(),
@@ -131,11 +129,7 @@ export function createRepositories(db: AppDatabase) {
 				return row ? toProviderSummary(row) : null;
 			},
 
-			update(
-				id: ProviderId,
-				input: ProviderInput,
-				key: "keep" | string
-			): ProviderSummary | null {
+			update(id: ProviderId, input: ProviderInput): ProviderSummary | null {
 				const existing = db
 					.select()
 					.from(providers)
@@ -146,8 +140,8 @@ export function createRepositories(db: AppDatabase) {
 				}
 				let encryptedKey = existing.encryptedKey;
 				let keyIv = existing.keyIv;
-				if (key !== "keep" && key !== "") {
-					const encrypted = encryptKey(key);
+				if (input.apiKey !== "") {
+					const encrypted = encryptKey(input.apiKey);
 					encryptedKey = encrypted.ciphertext;
 					keyIv = encrypted.iv;
 				}

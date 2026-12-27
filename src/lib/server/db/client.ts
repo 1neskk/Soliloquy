@@ -63,3 +63,12 @@ export function createDatabase(path: string): AppDatabase {
 export function closeDatabase(db: AppDatabase): void {
 	db.$client.close();
 }
+
+let singleton: AppDatabase | null = null;
+
+export function getDatabase(
+	path: string = process.env.DATABASE_PATH ?? "./data/chat.db"
+): AppDatabase {
+	singleton ??= createDatabase(path);
+	return singleton;
+}

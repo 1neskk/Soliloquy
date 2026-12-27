@@ -38,15 +38,12 @@ export function seedProviders(db: AppDatabase, configPath: string): void {
 			}
 			key = value;
 		}
-		repos.providers.create(
-			{
-				name: entry.name,
-				kind: entry.kind,
-				baseUrl: entry.baseUrl,
-				enabled: entry.enabled,
-				apiKey: ""
-			},
-			key
-		);
+		repos.providers.create({
+			name: entry.name,
+			kind: entry.kind,
+			baseUrl: entry.baseUrl,
+			enabled: entry.enabled,
+			apiKey: key ?? ""
+		});
 	}
 }
