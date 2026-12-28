@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
+	import { running } from "$lib/chat/session.svelte";
 	import type { Conversation, ConversationId } from "$lib/domain/types";
 
 	interface Props {
@@ -99,7 +100,9 @@
 					onclick={() => onSelect(conversation.id)}
 				>
 					<div class="title">{conversation.title}</div>
-					<div class="when">{relativeTime(conversation.updatedAt)}</div>
+					<div class="when">
+						{running.has(conversation.id) ? "Generating…" : relativeTime(conversation.updatedAt)}
+					</div>
 				</button>
 				<button
 					class="icon-btn delete"

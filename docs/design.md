@@ -128,7 +128,7 @@ A glass card holding a growing textarea. Enter sends, Shift+Enter adds a line. T
 
 ### Drawer
 
-A floating glass panel that slides in from the left, with a light scrim over the rest. Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The active conversation is marked with a filled row, not color. Each row has a delete button that is always visible. It asks for confirmation and keeps the drawer open. Footer: a settings link. Close on scrim click, Escape, or selecting a conversation. Focus returns to the menu button on close.
+A floating glass panel that slides in from the left, with a light scrim over the rest. Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a delete button that is always visible. It asks for confirmation and keeps the drawer open. Footer: a settings link. Close on scrim click, Escape, or selecting a conversation. Focus returns to the menu button on close.
 
 ### Empty state
 

@@ -5,27 +5,15 @@
 	import ChatView from "$lib/components/ChatView.svelte";
 	import Composer from "$lib/components/Composer.svelte";
 	import ModelPicker from "$lib/components/ModelPicker.svelte";
-	import {
-		asMessageId,
-		type Conversation,
-		type ConversationId,
-		type Message,
-		type ModelRef
-	} from "$lib/domain/types";
+	import type { Conversation, ConversationId, Message, ModelRef } from "$lib/domain/types";
 	import type { ModelGroup } from "$lib/chat/types";
-	import { readStreamEvents } from "$lib/chat/stream";
+	import { ChatSession, running } from "$lib/chat/session.svelte";
 
-	type ChatPhase =
-		| { phase: "idle" }
-		| { phase: "streaming"; abort: AbortController }
-		| { phase: "error"; message: string };
-
-	let phase = $state<ChatPhase>({ phase: "idle" });
-	let messages: Message[] = $state([]);
+	/** The chat on screen. Others may still be streaming in `running`. */
+	let session = $state(new ChatSession());
 	let conversations: Conversation[] = $state([]);
 	let modelGroups: ModelGroup[] = $state([]);
 	let selectedModel: ModelRef | null = $state(null);
-	let activeConversationId: ConversationId | null = $state(null);
 	let drawerOpen = $state(false);
 	let deleteError: string | null = $state(null);
 	let prefill: string | null = $state(null);
@@ -35,8 +23,7 @@
 	let menuBtnEl: HTMLButtonElement | undefined = $state();
 	let dockHeight = $state(0);
 
-	const streaming = $derived(phase.phase === "streaming");
-	const isEmpty = $derived(messages.length === 0 && !activeConversationId);
+	const isEmpty = $derived(session.messages.length === 0 && !session.conversationId);
 
 	const suggestions = [
 		"Explain quantum entanglement in plain language",
@@ -97,42 +84,27 @@
 		}
 	});
 
-	function cancelStream() {
-		if (phase.phase === "streaming") {
-			phase.abort.abort();
-			phase = { phase: "idle" };
-		}
-	}
-
 	async function selectConversation(id: ConversationId) {
-		cancelStream();
+		// Read before the fetch. A reply that ends meanwhile is complete here, not in the response.
+		const live = running.get(id);
 		try {
 			const res = await fetch(`/api/conversations/${id}`);
 			if (!res.ok) return;
 			const data = (await res.json()) as { conversation: Conversation; messages: Message[] };
-			activeConversationId = data.conversation.id;
-			messages = data.messages;
+			session = live ?? new ChatSession(id, data.messages);
 			const model = data.conversation.model;
 			const available = modelGroups.some(
 				(group) =>
 					group.providerId === model.providerId && group.models.includes(model.modelId)
 			);
 			if (available) selectedModel = model;
-			await tick();
-			if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 		} finally {
 			closeDrawer();
 		}
 	}
 
-	function resetChat() {
-		cancelStream();
-		activeConversationId = null;
-		messages = [];
-	}
-
 	function newChat() {
-		resetChat();
+		session = new ChatSession();
 		closeDrawer();
 	}
 
@@ -148,8 +120,9 @@
 			deleteError = `Couldn't delete "${conversation.title}": ${reason}`;
 			return false;
 		}
+		running.get(conversation.id)?.stop();
 		conversations = conversations.filter((entry) => entry.id !== conversation.id);
-		if (conversation.id === activeConversationId) resetChat();
+		if (conversation.id === session.conversationId) session = new ChatSession();
 		return true;
 	}
 
@@ -162,118 +135,38 @@
 		if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 	}
 
-	async function send(content: string, appendUser = true) {
-		if (phase.phase === "streaming" || !selectedModel) return;
-		const model = selectedModel;
-		const abort = new AbortController();
-		phase = { phase: "streaming", abort };
-
-		let conversationId = activeConversationId;
-		if (!conversationId) {
-			try {
-				const res = await fetch("/api/conversations", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ model, title: content.slice(0, 40) })
-				});
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const created = (await res.json()) as Conversation;
-				conversationId = created.id;
-				activeConversationId = conversationId;
-			} catch (error) {
-				phase = { phase: "error", message: error instanceof Error ? error.message : "Failed to create conversation" };
-				return;
-			}
-		}
-
-		const now = new Date().toISOString();
-		if (appendUser) {
-			messages.push({
-				id: asMessageId(crypto.randomUUID()),
-				conversationId,
-				role: "user",
-				content,
-				model,
-				status: "complete",
-				createdAt: now
-			});
-		}
-		messages.push({
-			id: asMessageId(crypto.randomUUID()),
-			conversationId,
-			role: "assistant",
-			content: "",
-			model,
-			status: "streaming",
-			createdAt: now
-		});
-		// Access through the $state proxy so mutations stay reactive.
-		const placeholder = messages[messages.length - 1];
-		await tick();
+	// A sent message or a different chat starts at the bottom.
+	$effect(() => {
+		void session.messages.length;
 		scrollToBottom();
+	});
 
-		let finished = false;
-		try {
-			const res = await fetch(`/api/conversations/${conversationId}/messages`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ content, model }),
-				signal: abort.signal
-			});
-			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			for await (const event of readStreamEvents(res, abort.signal)) {
-				if (event.type === "token") {
-					const shouldScroll = nearBottom();
-					placeholder.content += event.text;
-					if (shouldScroll) {
-						await tick();
-						scrollToBottom();
-					}
-				} else if (event.type === "done") {
-					finished = true;
-					placeholder.status = "complete";
-				} else if (event.type === "error") {
-					finished = true;
-					placeholder.status = "error";
-					phase = { phase: "error", message: event.message };
-				}
-			}
-			if (!finished) {
-				if (abort.signal.aborted) {
-					placeholder.status = "aborted";
-				} else {
-					placeholder.status = "complete";
-				}
-			}
-		} catch (error) {
-			if (abort.signal.aborted) {
-				placeholder.status = "aborted";
-			} else {
-				placeholder.status = "error";
-				phase = { phase: "error", message: error instanceof Error ? error.message : "Stream failed" };
-			}
-		}
+	// Follow the reply as it grows, unless the reader scrolled up. This runs
+	// before the DOM update, so it sees where the reader was.
+	$effect.pre(() => {
+		void session.messages.at(-1)?.content;
+		if (nearBottom()) void tick().then(scrollToBottom);
+	});
 
-		if (phase.phase === "streaming") {
-			phase = { phase: "idle" };
-		}
+	async function send(content: string, appendUser = true) {
+		if (!selectedModel) return;
+		await session.send({
+			content,
+			model: selectedModel,
+			appendUser,
+			onCreated: (created) => (conversations = [created, ...conversations])
+		});
 		await refreshConversations();
 	}
 
 	function retry(message: Message) {
-		const index = messages.indexOf(message);
+		const index = session.messages.indexOf(message);
 		if (index < 0) return;
 		// Drop the failed assistant message, resend the preceding user message.
-		const userMessage = [...messages.slice(0, index)].reverse().find((m) => m.role === "user");
+		const userMessage = session.messages.slice(0, index).findLast((m) => m.role === "user");
 		if (!userMessage) return;
-		messages = messages.filter((m) => m !== message);
+		session.messages = session.messages.filter((m) => m !== message);
 		void send(userMessage.content, false);
-	}
-
-	function stop() {
-		if (phase.phase === "streaming") {
-			phase.abort.abort();
-		}
 	}
 
 	function handleSuggestion(text: string) {
@@ -326,18 +219,18 @@
 					</div>
 				</div>
 			{:else}
-				<ChatView {messages} onRetry={retry} />
+				<ChatView messages={session.messages} onRetry={retry} />
 			{/if}
 		</div>
 	</main>
 
 	<div bind:clientHeight={dockHeight} class="dock">
 		<Composer
-			streaming={streaming}
+			streaming={session.streaming}
 			disabled={!selectedModel}
 			{prefill}
 			onSend={(content) => void send(content)}
-			onStop={stop}
+			onStop={() => session.stop()}
 			onPrefillConsumed={() => (prefill = null)}
 		/>
 	</div>
@@ -345,7 +238,7 @@
 	<Sidebar
 		open={drawerOpen}
 		{conversations}
-		activeId={activeConversationId}
+		activeId={session.conversationId}
 		error={deleteError}
 		onSelect={selectConversation}
 		onDelete={deleteConversation}

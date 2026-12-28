@@ -11,7 +11,7 @@ export default [
 	...ts.configs.recommended,
 	...svelte.configs["flat/recommended"],
 	{
-		files: ["**/*.svelte"],
+		files: ["**/*.svelte", "**/*.svelte.ts"],
 		languageOptions: {
 			parserOptions: {
 				parser: ts.parser
