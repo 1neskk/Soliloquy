@@ -63,14 +63,15 @@ function toProvider(row: ProviderRow): Provider {
 		baseUrl: row.baseUrl,
 		enabled: row.enabled,
 		hasKey: row.encryptedKey !== null,
+		readsDocuments: row.readsDocuments,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt
 	};
 }
 
 function toProviderSummary(row: ProviderRow): ProviderSummary {
-	const { id, name, kind, baseUrl, enabled, hasKey } = toProvider(row);
-	return { id, name, kind, baseUrl, enabled, hasKey };
+	const { id, name, kind, baseUrl, enabled, hasKey, readsDocuments } = toProvider(row);
+	return { id, name, kind, baseUrl, enabled, hasKey, readsDocuments };
 }
 
 function toRuntime(row: ProviderRow): RuntimeProvider {
@@ -138,6 +139,7 @@ export function createRepositories(db: AppDatabase) {
 					enabled: input.enabled,
 					encryptedKey: encrypted?.ciphertext ?? null,
 					keyIv: encrypted?.iv ?? null,
+					readsDocuments: false,
 					createdAt: now,
 					updatedAt: now
 				};
@@ -209,6 +211,17 @@ export function createRepositories(db: AppDatabase) {
 						keyIv,
 						updatedAt: nowIso()
 					})
+					.where(eq(providers.id, id))
+					.returning()
+					.get();
+				return updated ? toProviderSummary(updated) : null;
+			},
+
+			/** The only way to change this. An edit with update() leaves it alone. */
+			setReadsDocuments(id: ProviderId, readsDocuments: boolean): ProviderSummary | null {
+				const updated = db
+					.update(providers)
+					.set({ readsDocuments })
 					.where(eq(providers.id, id))
 					.returning()
 					.get();

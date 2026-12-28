@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { getDatabase } from "$lib/server/db/client";
 import { createRepositories } from "$lib/server/db/repositories";
 import { getChatRegistry } from "$lib/server/chat/registry";
@@ -18,6 +19,24 @@ export async function PUT({ request, params }: { request: Request; params: { id:
 		return Response.json({ error: "Provider not found" }, { status: 404 });
 	}
 	getChatRegistry().reload();
+	return Response.json(updated);
+}
+
+const permissionSchema = z.object({ readsDocuments: z.boolean() });
+
+/** Lets the models of a provider search the documents, or stops them. */
+export async function PATCH({ request, params }: { request: Request; params: { id: string } }) {
+	const parsed = await parseJsonBody(request, permissionSchema);
+	if (parsed instanceof Response) {
+		return parsed;
+	}
+	const updated = createRepositories(getDatabase()).providers.setReadsDocuments(
+		asProviderId(params.id),
+		parsed.readsDocuments
+	);
+	if (!updated) {
+		return Response.json({ error: "Provider not found" }, { status: 404 });
+	}
 	return Response.json(updated);
 }
 

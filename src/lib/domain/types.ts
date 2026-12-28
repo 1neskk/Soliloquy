@@ -23,6 +23,8 @@ export interface Provider {
 	baseUrl: string;
 	enabled: boolean;
 	hasKey: boolean;
+	/** Whether its models may search the documents. Has its own endpoint, so it is not in ProviderInput. */
+	readsDocuments: boolean;
 	createdAt: string;
 	updatedAt: string;
 }

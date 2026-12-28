@@ -9,6 +9,7 @@ export const providers = sqliteTable("providers", {
 	enabled: integer("enabled", { mode: "boolean" }).notNull(),
 	encryptedKey: text("encrypted_key"),
 	keyIv: text("key_iv"),
+	readsDocuments: integer("reads_documents", { mode: "boolean" }).notNull().default(false),
 	createdAt: text("created_at").notNull(),
 	updatedAt: text("updated_at").notNull()
 });
