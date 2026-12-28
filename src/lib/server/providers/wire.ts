@@ -11,15 +11,3 @@ export async function failedRequest(response: Response): Promise<ProviderEvent> 
 		...(REJECTED_STATUSES.includes(response.status) ? { rejected: true } : {})
 	};
 }
-
-/** Null when the model wrote anything but a JSON object. Servers refuse such a call when it comes back. */
-export function parseArguments(text: string): Record<string, unknown> | null {
-	try {
-		const value: unknown = JSON.parse(text);
-		return typeof value === "object" && value !== null && !Array.isArray(value)
-			? (value as Record<string, unknown>)
-			: null;
-	} catch {
-		return null;
-	}
-}

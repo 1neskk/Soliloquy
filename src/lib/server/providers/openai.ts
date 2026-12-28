@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { parseArguments } from "../../chat/tool-calls";
 import type { ModelInfo, ToolRequest } from "../../domain/types";
 import { startMeter } from "./meter";
 import { parseModels } from "./models";
 import type { ChatMessage, ChatProvider, ChatRequest, ProviderConfig, ProviderEvent } from "./types";
-import { failedRequest, parseArguments } from "./wire";
+import { failedRequest } from "./wire";
 
 interface Usage {
 	totalTokens: number;
@@ -116,6 +117,7 @@ function toWire(message: ChatMessage): Record<string, unknown>[] {
 				type: "function",
 				function: {
 					name: call.name,
+					// Servers refuse broken JSON when it comes back.
 					arguments: parseArguments(call.arguments) ? call.arguments : "{}"
 				}
 			}))

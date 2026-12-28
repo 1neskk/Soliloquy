@@ -91,7 +91,13 @@ describe("readStreamEvents", () => {
 });
 
 describe("isStreamEvent", () => {
-	it("accepts the three event shapes and rejects others", () => {
+	it("accepts every event shape and rejects others", () => {
+		const call = { id: "a", name: "search", arguments: "{}", at: 0, result: null };
+		expect(isStreamEvent({ type: "tool_call", call })).toBe(true);
+		expect(isStreamEvent({ type: "tool_result", id: "a", result: { ok: true, text: "" } })).toBe(true);
+		expect(isStreamEvent({ type: "tool_call", call: null })).toBe(false);
+		expect(isStreamEvent({ type: "tool_result", result: { ok: true, text: "" } })).toBe(false);
+		expect(isStreamEvent({ type: "tool_result", id: "a", result: null })).toBe(false);
 		expect(isStreamEvent({ type: "token", text: "a" })).toBe(true);
 		expect(isStreamEvent(done)).toBe(true);
 		expect(isStreamEvent({ type: "error", message: "m" })).toBe(true);

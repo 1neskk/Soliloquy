@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { parseArguments } from "../../chat/tool-calls";
 import type { ModelInfo, ToolRequest } from "../../domain/types";
 import { startMeter } from "./meter";
 import { parseModels } from "./models";
 import type { ChatMessage, ChatProvider, ChatRequest, ProviderConfig, ProviderEvent } from "./types";
-import { failedRequest, parseArguments } from "./wire";
+import { failedRequest } from "./wire";
 
 interface Usage {
 	input_tokens?: number;
