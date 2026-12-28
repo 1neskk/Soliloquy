@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ProviderSummary, ProviderTestResult } from "$lib/domain/types";
 	import { linger } from "$lib/linger";
+	import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
 
 	interface Props {
 		providers: ProviderSummary[];
@@ -16,6 +17,7 @@
 		| { status: "done"; result: ProviderTestResult };
 
 	let tests = $state<Record<string, TestState>>({});
+	let confirmDialog: ConfirmDialog;
 
 	function isPending(id: string): boolean {
 		return tests[id]?.status === "pending";
@@ -34,6 +36,18 @@
 	function messageFor(id: string): string | undefined {
 		const result = resultFor(id);
 		return result && !result.ok ? result.message : undefined;
+	}
+
+	async function handleDelete(provider: ProviderSummary, button: HTMLElement) {
+		const confirmed = await confirmDialog.ask(
+			{
+				title: "Delete provider?",
+				text: `"${provider.name}" will be deleted. Its chats stay. This can't be undone.`,
+				action: "Delete"
+			},
+			button
+		);
+		if (confirmed) onDelete(provider);
 	}
 
 	async function test(provider: ProviderSummary) {
@@ -84,7 +98,7 @@
 			<div class="actions">
 				<button type="button" onclick={() => test(provider)}>Test</button>
 				<button type="button" onclick={() => onEdit(provider)}>Edit</button>
-				<button type="button" onclick={() => onDelete(provider)}>Delete</button>
+				<button type="button" onclick={(event) => void handleDelete(provider, event.currentTarget)}>Delete</button>
 			</div>
 			{#if isPending(provider.id)}
 				<p class="result">Testing…</p>
@@ -100,6 +114,8 @@
 		</article>
 	{/each}
 </div>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <style>
 	.list {

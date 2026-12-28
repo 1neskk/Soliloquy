@@ -73,7 +73,6 @@
 	}
 
 	async function handleDelete(provider: ProviderSummary) {
-		if (!window.confirm(`Delete ${provider.name}?`)) return;
 		try {
 			const response = await fetch(`/api/providers/${provider.id}`, {
 				method: "DELETE"

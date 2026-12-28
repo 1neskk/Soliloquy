@@ -148,7 +148,6 @@
 	}
 
 	async function deleteConversation(conversation: Conversation): Promise<boolean> {
-		if (!window.confirm(`Delete "${conversation.title}"? This can't be undone.`)) return false;
 		drawerError = null;
 		try {
 			const res = await fetch(`/api/conversations/${conversation.id}`, { method: "DELETE" });

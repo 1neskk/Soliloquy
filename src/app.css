@@ -441,7 +441,8 @@ a {
 
 /*
  * A panel that pours out of the control that opened it and back into it. --from is the center of
- * that control, seen from the corner of the panel. `inert` is the closed state.
+ * that control, seen from the corner of the panel. `inert` is the closed state, or no `open` on a
+ * dialog.
  */
 .pour {
 	transform-origin: var(--from, 0 0);
@@ -457,7 +458,13 @@ a {
 	}
 }
 
-.pour[inert]:not(.rehearsal) {
+/* The default is display: none as soon as it closes. Firefox cannot delay that, so nothing would pour back. */
+dialog.pour {
+	display: block;
+}
+
+.pour[inert]:not(.rehearsal),
+dialog.pour:not([open]) {
 	visibility: hidden;
 	scale: 0.6 0.35;
 	opacity: 0;
@@ -466,7 +473,8 @@ a {
 		scale var(--settle),
 		opacity 180ms ease-in,
 		filter 180ms ease-in,
-		visibility 0s 280ms;
+		visibility 0s 280ms,
+		overlay 280ms allow-discrete;
 }
 
 /*

@@ -70,7 +70,7 @@ All secondary text meets WCAG AA on its background in both themes. The light can
 
 ### Shape and space
 
-- Radius. Composer, drawer, and settings form 28px. Model menu 24px. Provider cards 20px. Rows, inputs, and buttons inside a panel 14px. Code blocks 12px. Pills full round.
+- Radius. Composer, drawer, confirm dialog, and settings form 28px. Model menu 24px. Provider cards 20px. Rows, inputs, and buttons inside a panel 14px. Code blocks 12px. Pills full round.
 - Reading column. Max width 720px, centered, 24px side padding on desktop, 16px on mobile.
 - Message rhythm. 28px between messages. Role label sits 6px above its message.
 - Header. 52px high, 12px from the top and sides of the window.
@@ -136,7 +136,7 @@ The frame rate is lower behind text because each frame also redraws the glass, a
 
 The script checks the user agent because `CSS.supports` cannot tell whether a browser paints an SVG filter in `backdrop-filter`.
 
-Motion needs newer CSS than the glass. Without a feature, the app works the same and moves less. Without `anchor-scope`, the droplet is a plain hover fill. Without `interpolate-size`, which Firefox 162 lacks, a provider card changes its height at once.
+Motion needs newer CSS than the glass. Without a feature, the app works the same and moves less. Without `anchor-scope`, the droplet is a plain hover fill. Without `interpolate-size`, which Firefox 162 lacks, a provider card changes its height at once. Without `overlay`, which Firefox 162 also lacks, the scrim of the confirm dialog leaves at once. The panel still pours back.
 
 ## Layout
 
@@ -170,7 +170,7 @@ The drawer has three modes:
 | `peek` | The pointer enters the menu button. One that already rests there when the drawer closes does not count. | No scrim. Focus stays where it was, so you can keep typing. Closes 250ms after the pointer leaves the button and the drawer. |
 | `open` | Click, tap, or keyboard on the menu button. Also a rename or a delete during `peek`. | A dialog with a light scrim and trapped focus. Closes on scrim click, Escape, or selecting a conversation. Focus returns to the menu button. |
 
-Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a rename and a delete button that are always visible. Delete asks for confirmation and keeps the drawer open. Footer: a settings link.
+Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a rename and a delete button that are always visible. Delete opens the confirm dialog and keeps the drawer open. Footer: a settings link.
 
 Rename turns the title into a text field in the same row. Enter or the check button saves. Escape cancels the rename and leaves the drawer open. The sparkle button asks the model selected in the header for a title and puts it in the field. Nothing is saved until the user saves.
 
@@ -187,7 +187,7 @@ A model writes the prompts from the titles of recent chats. The page shows the s
 
 ### Settings page
 
-Same tokens and dimmed backdrop, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Its inputs are recessed wells. The back link is a glass pill. Destructive actions (delete) stay monochrome and ask for confirmation.
+Same tokens and dimmed backdrop, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Its inputs are recessed wells. The back link is a glass pill. Delete stays monochrome and opens the confirm dialog.
 
 ### Responsive
 
@@ -197,6 +197,7 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 
 - Model picker. A button in the header showing the current model name and a chevron. Opens a glass menu with a search field and one solid card per enabled provider. The provider name heads its card above a hairline and stays in view while its models scroll. The current model has a check mark.
 - Model search. Matches every typed word, in any order, against the provider name and the model name. Providers without a match disappear. The field has the focus when the menu opens, except on touch screens, where the keyboard would cover the list. Arrow keys move, Enter selects, Escape closes.
+- Confirm dialog. A glass panel in the center of the window, over a scrim that also dims the drawer. A title, one sentence that names what is lost, then Cancel and an inverted button for the action. Cancel has the focus, so a stray Enter is harmless. Escape or a click outside also cancels. The focus returns to the button that opened it.
 - Theme toggle. A sun or moon icon in the header, next to settings. One click flips the theme and persists the choice.
 - Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
@@ -210,7 +211,7 @@ Use one of these moves for anything new. They live in `src/app.css`, except `lin
 
 | Move | Where | What happens |
 | --- | --- | --- |
-| Pour, `.pour` | Drawer, model menu | The panel grows out of the button that opened it, squeezed and blurred at first. It goes back the same way. |
+| Pour, `.pour` | Drawer, model menu, confirm dialog | The panel grows out of the button that opened it, squeezed and blurred at first. It goes back the same way. |
 | Flow, `.flow` and `.drop` | Header controls, chats, models | One droplet is the highlight of the whole group. It glides to the control under the pointer. |
 | Give, `--give` | Buttons and links | The control yields to a press at once and springs back. The wider it is, the less it yields. |
 | Light, `.glass::after` | Glass panels | The edge near the pointer catches light. A focused composer is lit all around. |

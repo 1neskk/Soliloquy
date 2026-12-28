@@ -4,6 +4,7 @@
 	import { running } from "$lib/chat/session.svelte";
 	import type { DrawerMode } from "$lib/chat/types";
 	import { linger } from "$lib/linger";
+	import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
 	import RenameForm from "$lib/components/RenameForm.svelte";
 	import type { Conversation, ConversationId } from "$lib/domain/types";
 
@@ -44,6 +45,7 @@
 	}: Props = $props();
 
 	let drawerEl: HTMLElement | undefined = $state();
+	let confirmDialog: ConfirmDialog;
 	let renamingId: ConversationId | null = $state(null);
 	/** See .rehearsal in app.css. */
 	let rehearsing = $state(false);
@@ -97,8 +99,17 @@
 		drawerEl?.querySelector<HTMLElement>(`[data-rename="${conversation.id}"]`)?.focus();
 	}
 
-	async function handleDelete(conversation: Conversation) {
+	async function handleDelete(conversation: Conversation, button: HTMLElement) {
 		onPin();
+		const confirmed = await confirmDialog.ask(
+			{
+				title: "Delete chat?",
+				text: `"${conversation.title}" will be deleted. This can't be undone.`,
+				action: "Delete"
+			},
+			button
+		);
+		if (!confirmed) return;
 		// The focused delete button leaves the page with its row.
 		if (await onDelete(conversation)) focusFirst();
 	}
@@ -181,7 +192,7 @@
 					<button
 						class="icon-btn delete"
 						aria-label="Delete {conversation.title}"
-						onclick={() => void handleDelete(conversation)}
+						onclick={(event) => void handleDelete(conversation, event.currentTarget)}
 					>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
 					</button>
@@ -196,6 +207,9 @@
 		</a>
 	</footer>
 </div>
+
+<!-- Outside the drawer, because glass inside glass looks flat. -->
+<ConfirmDialog bind:this={confirmDialog} />
 
 <style>
 	.scrim {
