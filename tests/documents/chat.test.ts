@@ -203,11 +203,19 @@ describe("document tools", () => {
 		expect(Number(last)).toBeLessThan(Number(total));
 		expect(first.text.length).toBeGreaterThan(6000);
 		expect(first.text.length).toBeLessThan(8100);
+		expect(first.text.endsWith(`\n[Continue with part ${Number(last) + 1}.]`)).toBe(true);
 
 		// A model may write the number as text.
 		const rest = await resultOf("read_document", { document: "long.txt", part: `${Number(last) + 1}` });
 		const read = [first, rest].map((result) => result.text.split("\n")[1]).join(" ");
 		expect(words.join(" ").startsWith(read)).toBe(true);
+	});
+
+	it("says when a document has no more parts", async () => {
+		save("lease.txt", "One cat is allowed.");
+		expect((await resultOf("read_document", { document: "lease.txt" })).text).toBe(
+			"[lease.txt, parts 1 to 1 of 1]\nOne cat is allowed.\n[End of the document. Nothing is left to read.]"
+		);
 	});
 
 	it("tells the model about a part or a document that does not exist", async () => {

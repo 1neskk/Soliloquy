@@ -103,7 +103,12 @@ function readDocument({ documents }: Repositories): Tool {
 				const { parts } = passages[0];
 				const last = passages[passages.length - 1].part;
 				const text = passages.map((passage) => passage.text).join("");
-				return { ok: true, text: `[${document}, parts ${part} to ${last} of ${parts}]\n${text.trim()}` };
+				// Without the last line, some models ask for the parts they already have.
+				const next = last < parts ? `Continue with part ${last + 1}.` : "End of the document. Nothing is left to read.";
+				return {
+					ok: true,
+					text: `[${document}, parts ${part} to ${last} of ${parts}]\n${text.trim()}\n[${next}]`
+				};
 			}
 			const stored = documents.list();
 			const known = stored.find((entry) => entry.name === document);
