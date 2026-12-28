@@ -2,6 +2,7 @@
 	import { onMount } from "svelte";
 	import { resolve } from "$app/paths";
 	import Background from "$lib/components/Background.svelte";
+	import Documents from "$lib/components/Documents.svelte";
 	import ProviderForm from "$lib/components/ProviderForm.svelte";
 	import ProviderList from "$lib/components/ProviderList.svelte";
 	import type { ProviderInput, ProviderSummary } from "$lib/domain/types";
@@ -106,6 +107,8 @@
 		onEdit={(provider) => (editing = provider)}
 		onDelete={handleDelete}
 	/>
+	<h1>Documents</h1>
+	<Documents {providers} onProvidersChanged={refresh} />
 </main>
 
 <style>
@@ -137,6 +140,10 @@
 		font-size: 30px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
+	}
+
+	h1:not(:first-of-type) {
+		margin-top: 28px;
 	}
 
 	.error {

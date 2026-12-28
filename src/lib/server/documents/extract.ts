@@ -1,6 +1,5 @@
 import { extractText } from "unpdf";
-
-export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+import { MAX_DOCUMENT_BYTES, TOO_LARGE } from "../../documents";
 
 /** A file that cannot become a document. The message is a sentence for the user. */
 export class DocumentError extends Error {
@@ -16,7 +15,7 @@ export class DocumentError extends Error {
 
 export function checkSize(bytes: number): void {
 	if (bytes > MAX_DOCUMENT_BYTES) {
-		throw new DocumentError(413, "This file is larger than 20 MB.");
+		throw new DocumentError(413, TOO_LARGE);
 	}
 }
 
