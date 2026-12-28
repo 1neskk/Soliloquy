@@ -22,13 +22,14 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 - Floating chrome. The header controls and the composer float over the conversation. Messages scroll under them, because glass needs something behind it.
 - Ambient backdrop. Still, gray sheets of light sit behind the app. They give the glass edges to bend on screens with no messages.
 - Refraction in Chromium only. Other browsers get a plain blur. See [Browser support](#browser-support).
+- Code is colored. Syntax highlighting is the one exception to monochrome. The interface stays gray.
 
 ## Principles
 
 - Reading first. The chat column is a quiet, solid surface. Nothing blurs, shimmers, or competes with the text. Code and math need contrast, and glass over streaming text smears while tokens arrive.
 - Glass is chrome, not content. Controls and panels are glass. Messages, code, math, and provider cards are solid. Content may pass under glass, but it is never made of glass.
 - No glass inside glass. A panel's own backdrop filter hides the page from any filter nested in it, so the inner one looks flat. Controls inside a panel use a plain translucent fill.
-- Monochrome discipline. One scale, two themes. The inverted button (dark on light, light on dark) is the only strong emphasis. If a screen needs color to communicate, the design is wrong, not the palette.
+- Monochrome discipline. One scale, two themes. The inverted button (dark on light, light on dark) is the only strong emphasis. If a screen needs color to communicate, the design is wrong, not the palette. Syntax highlighting is the only exception.
 - Calm motion. Drawer slides, focus changes, and hover states move in 150 to 200 milliseconds. Messages do not animate in. Reading stability beats flair.
 
 ## Tokens
@@ -145,7 +146,7 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 
 - Model picker. A glass pill showing the current model name and a chevron. Opens a menu of enabled providers and their models, grouped by provider. Keyboard navigable.
 - Theme toggle. A sun or moon icon in the glass capsule it shares with settings. One click flips the theme and persists the choice.
-- Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses the `github` and `github-dark` themes, which stay close to neutral.
+- Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
 - Streaming. A thin blinking caret at the end of the growing message. While waiting for the first token, a small `Thinking…` label in `--text-3`. No shimmer, no skeleton.
 - Stopped. The partial reply stays. A small `Stopped` label under it.
@@ -170,11 +171,10 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 - Destructive actions stay monochrome with confirmation. If delete feels unsafe without color, add one restrained red later.
 - Suggestion prompts in the empty state are static text. They can become model generated later.
 - The model picker lives in the header. It could move above the composer instead.
-- Code highlighting uses `github` / `github-dark`. Switch themes if the muted look reads poorly on real code.
 - The first visit follows the system preference. A forced default dark theme is one line to change.
 
 ## What v1 design does not include
 
-- Accent colors, brand marks, avatars, illustrations.
+- Accent colors in the interface, brand marks, avatars, illustrations.
 - Animated message entrances, typing indicators beyond the caret, shimmer effects.
 - A landing page or marketing surface. The app opens straight into the chat.

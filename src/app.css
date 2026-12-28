@@ -374,31 +374,71 @@ svg {
 	padding: 0;
 }
 
-/* Neutral, monochrome-ish highlight.js token colors. */
+/* Code colors: GitHub's current light and dark palettes. Each value meets WCAG AA on --surface-2. */
 .hljs-comment,
-.hljs-quote {
+.hljs-code,
+.hljs-formula {
 	color: var(--text-3);
-	font-style: italic;
 }
 
+.hljs-subst {
+	color: var(--text-1);
+}
+
+.hljs-doctag,
 .hljs-keyword,
-.hljs-selector-tag,
-.hljs-built_in,
+.hljs-template-tag,
+.hljs-template-variable,
 .hljs-type,
-.hljs-title.class_,
-.hljs-title.function_ {
-	font-weight: 600;
+.hljs-variable.language_,
+.hljs-deletion {
+	color: light-dark(#cf222e, #ff7b72);
+}
+
+.hljs-title {
+	color: light-dark(#6639ba, #d2a8ff);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-section,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-variable {
+	color: light-dark(#0550ae, #79c0ff);
 }
 
 .hljs-string,
-.hljs-regexp,
-.hljs-addition {
-	font-style: italic;
+.hljs-regexp {
+	color: light-dark(#0a3069, #a5d6ff);
 }
 
-.hljs-number,
-.hljs-literal {
-	font-weight: 500;
+.hljs-built_in,
+.hljs-bullet,
+.hljs-symbol {
+	color: light-dark(#953800, #ffa657);
+}
+
+.hljs-addition,
+.hljs-name,
+.hljs-quote,
+.hljs-selector-pseudo,
+.hljs-selector-tag {
+	color: light-dark(#116329, #7ee787);
+}
+
+.hljs-section,
+.hljs-strong {
+	font-weight: 600;
+}
+
+.hljs-emphasis {
+	font-style: italic;
 }
 
 /* Math. */
