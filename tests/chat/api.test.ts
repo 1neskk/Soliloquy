@@ -14,9 +14,11 @@ import {
 } from "../../src/routes/api/conversations/+server";
 import {
 	DELETE as deleteConversation,
-	GET as getConversation
+	GET as getConversation,
+	PATCH as renameConversation
 } from "../../src/routes/api/conversations/[id]/+server";
 import { POST as postMessage } from "../../src/routes/api/conversations/[id]/messages/+server";
+import { POST as suggestTitle } from "../../src/routes/api/conversations/[id]/title/+server";
 import { GET as listModels } from "../../src/routes/api/models/+server";
 
 let dir: string;
@@ -24,6 +26,9 @@ let db: AppDatabase;
 let server: Server;
 let savedSecret: string | undefined;
 let providerId: string;
+let lastChatRequest: { model: string; messages: { role: string; content: string }[] };
+/** When set, the mock answers a chat request with this text at once. */
+let instantReply: string | null;
 
 function startMockServer(): Promise<Server> {
 	const mock = createServer((request, response) => {
@@ -33,7 +38,15 @@ function startMockServer(): Promise<Server> {
 			return;
 		}
 		if (request.method === "POST" && request.url === "/chat/completions") {
+			let body = "";
+			request.on("data", (chunk) => (body += chunk));
+			request.on("end", () => (lastChatRequest = JSON.parse(body)));
 			response.writeHead(200, { "Content-Type": "text/event-stream" });
+			if (instantReply !== null) {
+				const delta = { choices: [{ index: 0, delta: { content: instantReply } }] };
+				request.on("end", () => response.end(`data: ${JSON.stringify(delta)}\n\ndata: [DONE]\n\n`));
+				return;
+			}
 			response.write(
 				'data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}\n\n'
 			);
@@ -63,6 +76,7 @@ function startMockServer(): Promise<Server> {
 }
 
 beforeEach(async () => {
+	instantReply = null;
 	savedSecret = process.env.PROVIDER_KEY_SECRET;
 	process.env.PROVIDER_KEY_SECRET = Buffer.from(randomBytes(32)).toString("base64");
 	dir = mkdtempSync(join(tmpdir(), "llm-chat-api-"));
@@ -197,6 +211,89 @@ describe("DELETE /api/conversations/[id]", () => {
 		expect(
 			createRepositories(db).messages.listByConversation(asConversationId(id))
 		).toEqual([]);
+	});
+});
+
+describe("PATCH /api/conversations/[id]", () => {
+	it("renames the conversation without moving it in the list", async () => {
+		const older = await makeConversation({ title: "Older" });
+		const newer = await makeConversation({ title: "Newer" });
+
+		const response = await renameConversation({
+			request: jsonRequest({ title: "  Tides  " }),
+			params: { id: older.id }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ id: older.id, title: "Tides" });
+		const listed = (await listConversations().json()) as { id: string; title: string }[];
+		expect(listed.map((entry) => [entry.id, entry.title])).toEqual([
+			[newer.id, "Newer"],
+			[older.id, "Tides"]
+		]);
+	});
+
+	it("rejects a blank or oversized title and a missing conversation", async () => {
+		const { id } = await makeConversation({ title: "Kept" });
+		for (const title of ["   ", "x".repeat(101)]) {
+			const response = await renameConversation({ request: jsonRequest({ title }), params: { id } });
+			expect(response.status).toBe(400);
+		}
+		const missing = await renameConversation({
+			request: jsonRequest({ title: "Tides" }),
+			params: { id: "missing" }
+		});
+		expect(missing.status).toBe(404);
+		const listed = (await listConversations().json()) as { title: string }[];
+		expect(listed.map((entry) => entry.title)).toEqual(["Kept"]);
+	});
+});
+
+describe("POST /api/conversations/[id]/title", () => {
+	async function conversationWithMessage() {
+		const { id } = await makeConversation({ title: "Kept" });
+		createRepositories(db).messages.append(asConversationId(id), {
+			role: "user",
+			content: "Why are there two tides a day?",
+			model: null,
+			status: "complete"
+		});
+		return id;
+	}
+
+	it("suggests a clean title from the chosen model and saves nothing", async () => {
+		const id = await conversationWithMessage();
+		instantReply = '"Two Tides a Day"\n\nI chose this because...';
+
+		const response = await suggestTitle({
+			request: jsonRequest({ model: { providerId, modelId: "mock-model-2" } }),
+			params: { id }
+		});
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ title: "Two Tides a Day" });
+		expect(lastChatRequest.model).toBe("mock-model-2");
+		expect(lastChatRequest.messages.at(-1)?.content).toContain("Why are there two tides a day?");
+		const stored = createRepositories(db);
+		expect(stored.conversations.get(asConversationId(id))?.title).toBe("Kept");
+		expect(stored.messages.listByConversation(asConversationId(id))).toHaveLength(1);
+	});
+
+	it("answers 502 for an empty reply, 400 for an unknown provider, 404 with no messages", async () => {
+		const id = await conversationWithMessage();
+		const empty = await makeConversation();
+		instantReply = " ";
+		const status = async (target: string, provider: string) =>
+			(
+				await suggestTitle({
+					request: jsonRequest({ model: { providerId: provider, modelId: "mock-model" } }),
+					params: { id: target }
+				})
+			).status;
+
+		expect(await status(id, providerId)).toBe(502);
+		expect(await status(id, "nope")).toBe(400);
+		expect(await status(empty.id, providerId)).toBe(404);
 	});
 });
 
