@@ -149,7 +149,14 @@ Rename turns the title into a text field in the same row. Enter or the check but
 
 ### Empty state
 
-Centered in the column: the greeting `What can I help with?` in display type, then three suggestion prompts as glass pills. The composer stays docked at the bottom, as it is in a conversation. Clicking one fills the composer and focuses it. Suggestions are static in v1.
+Centered in the column: the greeting `What can I help with?` in display type, then three suggestion prompts as glass pills. The composer stays docked at the bottom, as it is in a conversation. Clicking one fills the composer and focuses it.
+
+A model writes the prompts from the titles of recent chats. The page shows the stored set and never waits for a model.
+
+- When. After a completed reply, the model that answered writes a new set, at most once every 24 hours. A failed attempt keeps the stored set and also counts for the day.
+- Which titles. The model gets up to 20 titles, newest first. It gets only titles of chats that were started with its provider. With fewer than three such chats, nothing is sent.
+- Deletion. Deleting a chat removes the set, because a prompt may be based on that chat. The next completed reply can start a new set.
+- Fallback. Three fixed prompts show when no set is stored.
 
 ### Settings page
 
@@ -186,7 +193,6 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 ## Assumptions you can veto
 
 - Destructive actions stay monochrome with confirmation. If delete feels unsafe without color, add one restrained red later.
-- Suggestion prompts in the empty state are static text. They can become model generated later.
 - The model picker lives in the header. It could move above the composer instead.
 - The first visit follows the system preference. A forced default dark theme is one line to change.
 

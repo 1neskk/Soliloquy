@@ -25,11 +25,12 @@
 
 	const isEmpty = $derived(session.messages.length === 0 && !session.conversationId);
 
-	const suggestions = [
+	const FALLBACK_SUGGESTIONS = [
 		"Explain quantum entanglement in plain language",
 		"What is the difference between TCP and UDP?",
 		"Write a haiku about autumn leaves"
 	];
+	let suggestions: string[] = $state(FALLBACK_SUGGESTIONS);
 
 	function closeDrawer(returnFocus = true) {
 		drawer = "closed";
@@ -83,11 +84,23 @@
 		}
 	}
 
+	async function loadSuggestions() {
+		try {
+			const res = await fetch("/api/suggestions");
+			if (!res.ok) return;
+			const stored = (await res.json()) as string[];
+			suggestions = stored.length > 0 ? stored : FALLBACK_SUGGESTIONS;
+		} catch {
+			/* keep what is shown */
+		}
+	}
+
 	onMount(async () => {
 		isDark = effectiveDark();
 		const [modelsRes, convRes] = await Promise.all([
 			fetch("/api/models").catch(() => null),
-			fetch("/api/conversations").catch(() => null)
+			fetch("/api/conversations").catch(() => null),
+			loadSuggestions()
 		]);
 		if (modelsRes?.ok) {
 			modelGroups = (await modelsRes.json()) as ModelGroup[];
@@ -122,6 +135,7 @@
 
 	function newChat() {
 		session = new ChatSession();
+		void loadSuggestions();
 		closeDrawer();
 	}
 
@@ -140,6 +154,7 @@
 		running.get(conversation.id)?.stop();
 		conversations = conversations.filter((entry) => entry.id !== conversation.id);
 		if (conversation.id === session.conversationId) session = new ChatSession();
+		void loadSuggestions();
 		return true;
 	}
 
