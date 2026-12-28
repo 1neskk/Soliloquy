@@ -310,8 +310,8 @@
 		</div>
 	</header>
 
-	<main bind:this={scrollEl} class="scroll" style:--dock-height="{dockHeight}px">
-		<div class="column {isEmpty ? '' : 'reading'}">
+	<main bind:this={scrollEl} class="scroll {isEmpty ? '' : 'reading'}" style:--dock-height="{dockHeight}px">
+		<div class="column">
 			{#if modelGroups.length === 0}
 				<p class="no-models">No providers available. Add one in Settings.</p>
 			{:else if isEmpty}
@@ -443,8 +443,13 @@
 
 	/* Messages sit on solid canvas that feathers into the ambient light. */
 	.reading {
-		background: var(--bg);
-		box-shadow: 0 0 96px 72px var(--bg);
+		background: linear-gradient(
+			to right,
+			transparent calc(50% - 520px),
+			var(--bg) calc(50% - 370px),
+			var(--bg) calc(50% + 370px),
+			transparent calc(50% + 520px)
+		);
 	}
 
 	.empty {
