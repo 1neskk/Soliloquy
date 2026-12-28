@@ -6,7 +6,7 @@
 	import Composer from "$lib/components/Composer.svelte";
 	import ModelPicker from "$lib/components/ModelPicker.svelte";
 	import type { Conversation, ConversationId, Message, ModelRef } from "$lib/domain/types";
-	import type { ModelGroup } from "$lib/chat/types";
+	import type { DrawerMode, ModelGroup } from "$lib/chat/types";
 	import { ChatSession, running } from "$lib/chat/session.svelte";
 
 	/** The chat on screen. Others may still be streaming in `running`. */
@@ -14,7 +14,7 @@
 	let conversations: Conversation[] = $state([]);
 	let modelGroups: ModelGroup[] = $state([]);
 	let selectedModel: ModelRef | null = $state(null);
-	let drawerOpen = $state(false);
+	let drawer: DrawerMode = $state("closed");
 	let deleteError: string | null = $state(null);
 	let prefill: string | null = $state(null);
 	let isDark = $state(false);
@@ -32,9 +32,26 @@
 	];
 
 	function closeDrawer(returnFocus = true) {
-		drawerOpen = false;
+		drawer = "closed";
 		deleteError = null;
 		if (returnFocus) menuBtnEl?.focus();
+	}
+
+	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function peekDrawer(event: PointerEvent) {
+		// A tap also enters the button. It opens the drawer through click.
+		if (event.pointerType === "touch") return;
+		clearTimeout(leaveTimer);
+		if (drawer === "closed") drawer = "peek";
+	}
+
+	/** The delay forgives a pointer that cuts the corner between button and drawer. */
+	function leaveDrawer() {
+		clearTimeout(leaveTimer);
+		leaveTimer = setTimeout(() => {
+			if (drawer === "peek") closeDrawer(false);
+		}, 250);
 	}
 
 	function effectiveDark(): boolean {
@@ -182,7 +199,9 @@
 			bind:this={menuBtnEl}
 			class="tool"
 			aria-label="Open conversation history"
-			onclick={() => (drawerOpen = true)}
+			onpointerenter={peekDrawer}
+			onpointerleave={leaveDrawer}
+			onclick={() => (drawer = "open")}
 		>
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
 		</button>
@@ -238,13 +257,16 @@
 	</div>
 
 	<Sidebar
-		open={drawerOpen}
+		mode={drawer}
 		{conversations}
 		activeId={session.conversationId}
 		error={deleteError}
 		onSelect={selectConversation}
 		onDelete={deleteConversation}
 		onNewChat={newChat}
+		onPin={() => (drawer = "open")}
+		onPointerEnter={() => clearTimeout(leaveTimer)}
+		onPointerLeave={leaveDrawer}
 		onClose={() => closeDrawer()}
 	/>
 </div>

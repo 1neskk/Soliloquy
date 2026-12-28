@@ -5,3 +5,6 @@ export interface ModelGroup {
 	name: string;
 	models: string[];
 }
+
+/** `peek` follows the pointer. `open` is modal and stays until the user closes it. */
+export type DrawerMode = "closed" | "peek" | "open";

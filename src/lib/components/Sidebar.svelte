@@ -1,21 +1,37 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
 	import { running } from "$lib/chat/session.svelte";
+	import type { DrawerMode } from "$lib/chat/types";
 	import type { Conversation, ConversationId } from "$lib/domain/types";
 
 	interface Props {
-		open: boolean;
+		mode: DrawerMode;
 		conversations: Conversation[];
 		activeId: ConversationId | null;
 		error: string | null;
 		onSelect: (id: ConversationId) => void;
 		onDelete: (conversation: Conversation) => Promise<boolean>;
 		onNewChat: () => void;
+		/** The user started something a stray pointer must not close. */
+		onPin: () => void;
+		onPointerEnter: () => void;
+		onPointerLeave: () => void;
 		onClose: () => void;
 	}
 
-	let { open, conversations, activeId, error, onSelect, onDelete, onNewChat, onClose }: Props =
-		$props();
+	let {
+		mode,
+		conversations,
+		activeId,
+		error,
+		onSelect,
+		onDelete,
+		onNewChat,
+		onPin,
+		onPointerEnter,
+		onPointerLeave,
+		onClose
+	}: Props = $props();
 
 	let drawerEl: HTMLElement | undefined = $state();
 
@@ -30,13 +46,13 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (!open) return;
+		if (mode === "closed") return;
 		if (event.key === "Escape") {
 			event.preventDefault();
 			onClose();
 			return;
 		}
-		if (event.key === "Tab" && drawerEl) {
+		if (event.key === "Tab" && mode === "open" && drawerEl) {
 			const focusable = Array.from(
 				drawerEl.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
 			).filter((el) => !el.hasAttribute("disabled"));
@@ -58,31 +74,35 @@
 	}
 
 	async function handleDelete(conversation: Conversation) {
+		onPin();
 		// The focused delete button leaves the page with its row.
 		if (await onDelete(conversation)) focusFirst();
 	}
 
 	$effect(() => {
-		if (open) focusFirst();
+		if (mode === "open" && !drawerEl?.contains(document.activeElement)) focusFirst();
 	});
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
 <div
-	class="scrim {open ? 'show' : ''}"
-	aria-hidden={!open}
+	class="scrim {mode === 'open' ? 'show' : ''}"
+	aria-hidden={mode !== "open"}
 	onclick={() => onClose()}
 ></div>
 
 <div
 	bind:this={drawerEl}
-	class="drawer glass {open ? 'open' : ''}"
+	class="drawer glass {mode === 'closed' ? '' : 'open'}"
 	role="dialog"
-	aria-modal="true"
+	tabindex="-1"
+	aria-modal={mode === "open"}
 	aria-label="Conversation history"
-	aria-hidden={!open}
-	inert={!open}
+	aria-hidden={mode === "closed"}
+	inert={mode === "closed"}
+	onpointerenter={onPointerEnter}
+	onpointerleave={onPointerLeave}
 >
 	<button class="new-chat" onclick={onNewChat}>
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -140,7 +160,8 @@
 
 	.drawer {
 		position: fixed;
-		top: calc(12px + env(safe-area-inset-top, 0px));
+		/* Below the header, so the menu button stays under the pointer that opened it. */
+		top: calc(72px + env(safe-area-inset-top, 0px));
 		left: calc(12px + env(safe-area-inset-left, 0px));
 		bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 		z-index: 40;
@@ -156,6 +177,14 @@
 
 	.drawer.open {
 		transform: none;
+	}
+
+	/* Counts the gap around the panel as inside it, so the way there does not close it. */
+	.drawer::after {
+		content: "";
+		position: absolute;
+		inset: -12px;
+		z-index: -1;
 	}
 
 	.new-chat {

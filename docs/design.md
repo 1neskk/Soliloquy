@@ -24,6 +24,7 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 - Refraction in Chromium only. Other browsers get a plain blur. See [Browser support](#browser-support).
 - Code is colored. Syntax highlighting is the one exception to monochrome. The interface stays gray.
 - Full-width header. One glass bar spans the window and replaces the separate header pills.
+- Drawer on hover. Pointing at the menu button shows the drawer. A click, a tap, or the keyboard still opens it as a dialog.
 
 ## Principles
 
@@ -72,7 +73,7 @@ All secondary text meets WCAG AA on its background in both themes. The light can
 - Message rhythm. 28px between messages. Role label sits 6px above its message.
 - Header. 52px high, 12px from the top and sides of the window.
 - Composer. 8px from the sides of the 720px column, so it is slightly wider than the text. It sits 20px from the bottom edge.
-- Drawer. 312px wide, 85vw max. It floats 12px from the top, left, and bottom edges.
+- Drawer. 312px wide, 85vw max. It floats 8px below the header and 12px from the left and bottom edges.
 
 ### Glass
 
@@ -132,7 +133,17 @@ A glass card holding a growing textarea. Enter sends, Shift+Enter adds a line. T
 
 ### Drawer
 
-A floating glass panel that slides in from the left, with a light scrim over the rest. Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a delete button that is always visible. It asks for confirmation and keeps the drawer open. Footer: a settings link. Close on scrim click, Escape, or selecting a conversation. Focus returns to the menu button on close.
+A floating glass panel that slides in from the left, below the header. The menu button stays visible, so the pointer that opened the drawer never lands on one of its buttons.
+
+The drawer has three modes:
+
+| Mode | How it starts | Behavior |
+| --- | --- | --- |
+| `closed` | Default | Hidden and inert. |
+| `peek` | The pointer enters the menu button | No scrim. Focus stays where it was, so you can keep typing. Closes 250ms after the pointer leaves the button and the drawer. |
+| `open` | Click, tap, or keyboard on the menu button. Also a delete during `peek`. | A dialog with a light scrim and trapped focus. Closes on scrim click, Escape, or selecting a conversation. Focus returns to the menu button. |
+
+Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a delete button that is always visible. It asks for confirmation and keeps the drawer open. Footer: a settings link.
 
 ### Empty state
 
@@ -166,7 +177,7 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 ## Accessibility
 
 - Every interactive element shows a visible focus ring in `--text-1`.
-- Icon buttons carry `aria-label`. The drawer exposes dialog semantics and traps focus while open.
+- Icon buttons carry `aria-label`. The drawer exposes dialog semantics. It traps focus in `open` mode only.
 - The composer is a real textarea with a visible label. Enter and Shift+Enter behavior is announced in the hint text.
 - Text on glass meets WCAG AA over any backdrop. The lowest rendered contrast was 4.59:1 with the lens and 4.72:1 with the plain blur. The backdrops were solid black, white, red, blue, and yellow, black and white stripes, and the app's own text. Measure again after a change to a glass token or the lens.
 
