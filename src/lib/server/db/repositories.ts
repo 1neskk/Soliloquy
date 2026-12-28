@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, desc, eq, lte, sql } from "drizzle-orm";
+import { asc, desc, eq, lt, sql } from "drizzle-orm";
 import type {
 	Conversation,
 	ConversationId,
@@ -27,8 +27,6 @@ import { conversations, messages, providers, suggestions } from "./schema";
 type ProviderRow = typeof providers.$inferSelect;
 type ConversationRow = typeof conversations.$inferSelect;
 type MessageRow = typeof messages.$inferSelect;
-
-const SUGGESTIONS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface CreateConversationInput {
 	title: string;
@@ -355,23 +353,19 @@ export function createRepositories(db: AppDatabase) {
 			},
 
 			/**
-			 * Starts an attempt to replace the set, at most once in 24 hours unless a
-			 * chat is deleted. Returns the claim that save() needs, or null when it is
-			 * too early.
+			 * Starts an attempt to replace the set, unless one has started since
+			 * newestChatAt. Returns the claim that save() needs, or null when there is
+			 * no attempt to make.
 			 */
-			claim(): string | null {
-				const now = Date.now();
-				const attemptedAt = new Date(now).toISOString();
+			claim(newestChatAt: string): string | null {
+				const attemptedAt = nowIso();
 				const row = db
 					.insert(suggestions)
 					.values({ id: 1, prompts: [], attemptedAt })
 					.onConflictDoUpdate({
 						target: suggestions.id,
 						set: { attemptedAt },
-						setWhere: lte(
-							suggestions.attemptedAt,
-							new Date(now - SUGGESTIONS_MAX_AGE_MS).toISOString()
-						)
+						setWhere: lt(suggestions.attemptedAt, newestChatAt)
 					})
 					.returning()
 					.get();

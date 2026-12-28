@@ -536,55 +536,104 @@ describe("GET /api/suggestions", () => {
 		expect(chatRequests[1].model).toBe("mock-model-2");
 	});
 
-	it("asks again only when the set is a day old", async () => {
-		const { newest } = await makeThreeChats();
-
+	it("asks after the first chat, then again only after a new chat", async () => {
+		const { id: first } = await makeConversation({ title: "Tides" });
 		instantReply = FIRST.join("\n");
-		await reply(newest);
+		await reply(first);
 		await waitForSuggestions(FIRST);
 
 		instantReply = SECOND.join("\n");
-		vi.setSystemTime(Date.now() + 23 * HOUR_MS);
-		await reply(newest);
-		vi.setSystemTime(Date.now() + 2 * HOUR_MS);
-		await reply(newest);
+		vi.setSystemTime(Date.now() + 48 * HOUR_MS);
+		await reply(first);
+		const { id: second } = await makeConversation({ title: "Submarines" });
+		vi.setSystemTime(Date.now() + 1);
+		await reply(second);
 
 		await waitForSuggestions(SECOND);
-		expect(requestContents()).toEqual(["Hi", THREE_TITLES, "Hi", "Hi", THREE_TITLES]);
+		expect(requestContents()).toEqual(["Hi", "Tides", "Hi", "Hi", "Submarines\nTides"]);
 	});
 
-	it("keeps the set after an unusable reply and does not retry that day", async () => {
-		const { newest } = await makeThreeChats();
-
+	it("does not ask again for a new chat with another provider", async () => {
+		const other = createRepositories(db).providers.create({
+			name: "other",
+			kind: "openai-compatible",
+			baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+			enabled: true,
+			apiKey: ""
+		});
+		getChatRegistry().reload();
+		const { id } = await makeConversation({ title: "Tides" });
 		instantReply = FIRST.join("\n");
-		await reply(newest);
+		await reply(id);
 		await waitForSuggestions(FIRST);
 
-		vi.setSystemTime(Date.now() + 25 * HOUR_MS);
+		vi.setSystemTime(Date.now() + 1);
+		const { id: otherId } = await makeConversation({
+			title: "Private",
+			model: { providerId: other.id, modelId: "mock-model" }
+		});
+		vi.setSystemTime(Date.now() + 1);
+		instantReply = SECOND.join("\n");
+		await reply(id);
+		await reply(otherId);
+
+		await waitForSuggestions(SECOND);
+		expect(requestContents()).toEqual(["Hi", "Tides", "Hi", "Hi", "Private"]);
+	});
+
+	it("keeps the set after an unusable reply and retries after the next new chat", async () => {
+		const { id: first } = await makeConversation({ title: "Tides" });
+		instantReply = FIRST.join("\n");
+		await reply(first);
+		await waitForSuggestions(FIRST);
+
+		vi.setSystemTime(Date.now() + 1);
+		const { id: second } = await makeConversation({ title: "Submarines" });
+		vi.setSystemTime(Date.now() + 1);
 		instantReply = "Why is Mars red?\nWhy is Mars red?\nWho invented zero?";
-		await reply(newest);
+		await reply(second);
 		await vi.waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
 		expect(await storedSuggestions()).toEqual(FIRST);
 
 		instantReply = SECOND.join("\n");
-		await reply(newest);
-		vi.setSystemTime(Date.now() + 25 * HOUR_MS);
-		await reply(newest);
+		await reply(second);
+		vi.setSystemTime(Date.now() + 1);
+		const { id: third } = await makeConversation({ title: "Poems" });
+		vi.setSystemTime(Date.now() + 1);
+		await reply(third);
 
 		await waitForSuggestions(SECOND);
-		expect(requestContents()).toEqual(["Hi", THREE_TITLES, "Hi", THREE_TITLES, "Hi", "Hi", THREE_TITLES]);
+		expect(requestContents()).toEqual([
+			"Hi",
+			"Tides",
+			"Hi",
+			"Submarines\nTides",
+			"Hi",
+			"Hi",
+			THREE_TITLES
+		]);
 	});
 
-	it("waits for a third chat", async () => {
+	it("drops the result of an attempt that a newer one overtook", async () => {
+		const { id: first } = await makeConversation({ title: "Tides" });
 		instantReply = FIRST.join("\n");
-		await makeConversation({ title: "Tides" });
-		const { id } = await makeConversation({ title: "Submarines" });
-		await reply(id);
-		await makeConversation({ title: "Poems" });
-		await reply(id);
+		await reply(first);
+		let release = () => {};
+		replyGate = new Promise((resolve) => (release = resolve));
+		await vi.waitFor(() => expect(chatRequests).toHaveLength(2));
 
-		await waitForSuggestions(FIRST);
-		expect(requestContents()).toEqual(["Hi", "Hi", "Submarines\nPoems\nTides"]);
+		replyGate = Promise.resolve();
+		instantReply = SECOND.join("\n");
+		vi.setSystemTime(Date.now() + 1);
+		const { id: second } = await makeConversation({ title: "Submarines" });
+		vi.setSystemTime(Date.now() + 1);
+		await reply(second);
+		await waitForSuggestions(SECOND);
+
+		release();
+		await reply(second);
+		expect(await storedSuggestions()).toEqual(SECOND);
+		expect(requestContents()).toEqual(["Hi", "Tides", "Hi", "Submarines\nTides", "Hi"]);
 	});
 
 	it("starts no attempt after a reply that failed or was stopped", async () => {

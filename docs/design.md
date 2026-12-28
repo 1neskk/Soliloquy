@@ -180,8 +180,8 @@ Centered in the column: the greeting `What can I help with?` in display type, th
 
 A model writes the prompts from the titles of recent chats. The page shows the stored set and never waits for a model.
 
-- When. After a completed reply, the model that answered writes a new set, at most once every 24 hours. A failed attempt keeps the stored set and also counts for the day.
-- Which titles. The model gets up to 20 titles, newest first. It gets only titles of chats that were started with its provider. With fewer than three such chats, nothing is sent.
+- When. After a completed reply, the model that answered writes a new set if a chat with its provider was created since the last attempt. More replies in the same chat start nothing. A failed attempt keeps the stored set, and the next new chat starts another one.
+- Which titles. The model gets up to 20 titles, newest first. It gets only titles of chats that were started with its provider. With no such chat, nothing is sent.
 - Deletion. Deleting a chat removes the set, because a prompt may be based on that chat. The next completed reply can start a new set.
 - Fallback. Three fixed prompts show when no set is stored.
 
