@@ -24,5 +24,5 @@ Every screen changes. The light canvas is darker (`#EDEDED`) so highlights show.
 - `pnpm check` 0 errors, `pnpm lint` clean, `pnpm test` 87/87, `pnpm build` ok.
 - Production build in headless Chrome, light and dark, 1280 and 390 wide: no horizontal overflow, the last message clears the composer, a stream stays pinned, and scrolling up during a stream holds. The PR-7 deletion script passed 10/10.
 - Contrast of text on glass, from rendered pixels over solid colors, stripes, and app text: lowest 4.59:1 with the lens, 4.72:1 with the plain blur.
-- Scrolling at 1280x800, 2x, RTX 5060 Ti: 496 frames in 3 s in all 5 runs, the same as the old UI.
+- Scrolling at 1280x800, 2x, RTX 5060 Ti: 495 or 496 frames in 3 s over 5 runs, against 496 for the old UI.
 - Firefox takes the plain path with the right layout, but its headless captures omit the blur. Safari and phones were not tested.
