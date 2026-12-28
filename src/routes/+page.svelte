@@ -40,11 +40,18 @@
 
 	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 
-	function peekDrawer(event: PointerEvent) {
+	/** The last move inside the window. */
+	let pointer: PointerEvent | undefined;
+
+	function peekDrawer(event: PointerEvent & { currentTarget: HTMLElement }) {
 		// A tap also enters the button. It opens the drawer through click.
 		if (event.pointerType === "touch") return;
 		clearTimeout(leaveTimer);
-		if (drawer === "closed") drawer = "peek";
+		// So does a pointer that rests here when the scrim above it goes away. It must not reopen the drawer.
+		const rested =
+			pointer &&
+			document.elementsFromPoint(pointer.clientX, pointer.clientY).includes(event.currentTarget);
+		if (drawer === "closed" && !rested) drawer = "peek";
 	}
 
 	/** The delay forgives a pointer that cuts the corner between button and drawer. */
@@ -250,6 +257,9 @@
 		prefill = text;
 	}
 </script>
+
+<svelte:window onpointermove={(event) => (pointer = event)} />
+<svelte:document onpointerleave={() => (pointer = undefined)} />
 
 <div class="app">
 	<header class="header">
