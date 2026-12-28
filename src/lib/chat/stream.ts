@@ -10,7 +10,7 @@ export function isStreamEvent(value: unknown): value is StreamEvent {
 		return typeof event.text === "string";
 	}
 	if (event.type === "done") {
-		return true;
+		return typeof event.stats === "object" && event.stats !== null;
 	}
 	if (event.type === "error") {
 		return typeof event.message === "string";

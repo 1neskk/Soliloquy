@@ -7,6 +7,7 @@ import {
 	asProviderId,
 	type Conversation,
 	type ModelRef,
+	type ReplyStats,
 	type StreamEvent
 } from "../../src/lib/domain/types";
 import { closeDatabase, createDatabase, type AppDatabase } from "../../src/lib/server/db/client";
@@ -21,6 +22,7 @@ let repos: Repositories;
 let savedSecret: string | undefined;
 
 const model: ModelRef = { providerId: asProviderId("provider-1"), modelId: "model-a" };
+const stats: ReplyStats = { contextTokens: 3, tokensPerSecond: 41.5, durationMs: 1234.5 };
 
 beforeEach(() => {
 	savedSecret = process.env.PROVIDER_KEY_SECRET;
@@ -54,7 +56,7 @@ function scriptedProvider(
 ): ChatProvider {
 	return {
 		async listModels() {
-			return ["model-a"];
+			return [{ id: "model-a", contextLength: null }];
 		},
 		async *streamChat(request: ChatRequest) {
 			captured ??= {};
@@ -93,7 +95,7 @@ describe("runChat", () => {
 					scriptedProvider([
 						{ type: "token", text: "Hello" },
 						{ type: "token", text: ", world!" },
-						{ type: "done", usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } }
+						{ type: "done", stats }
 					])
 				),
 				conversation,
@@ -106,7 +108,7 @@ describe("runChat", () => {
 		expect(events).toEqual([
 			{ type: "token", text: "Hello" },
 			{ type: "token", text: ", world!" },
-			{ type: "done", usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } }
+			{ type: "done", stats }
 		]);
 		const messages = repos.messages.listByConversation(conversation.id);
 		expect(messages).toHaveLength(2);
@@ -114,13 +116,15 @@ describe("runChat", () => {
 			role: "user",
 			content: "Say hello",
 			model: null,
-			status: "complete"
+			status: "complete",
+			stats: null
 		});
 		expect(messages[1]).toMatchObject({
 			role: "assistant",
 			content: "Hello, world!",
 			model,
-			status: "complete"
+			status: "complete",
+			stats
 		});
 		expect(repos.conversations.get(conversation.id)?.updatedAt).not.toBe(before);
 	});
@@ -130,7 +134,7 @@ describe("runChat", () => {
 		const controller = new AbortController();
 		const provider: ChatProvider = {
 			async listModels() {
-				return ["model-a"];
+				return [{ id: "model-a", contextLength: null }];
 			},
 			async *streamChat(request: ChatRequest) {
 				yield { type: "token", text: "Hello" } satisfies StreamEvent;
@@ -166,7 +170,8 @@ describe("runChat", () => {
 		expect(messages[1]).toMatchObject({
 			role: "assistant",
 			content: "Hello",
-			status: "aborted"
+			status: "aborted",
+			stats: null
 		});
 	});
 
@@ -190,7 +195,8 @@ describe("runChat", () => {
 		expect(events.at(-1)).toEqual({ type: "error", message: "provider exploded" });
 		expect(repos.messages.listByConversation(conversation.id)[1]).toMatchObject({
 			content: "partial",
-			status: "error"
+			status: "error",
+			stats: null
 		});
 	});
 
@@ -198,7 +204,7 @@ describe("runChat", () => {
 		const conversation = makeConversation();
 		const provider: ChatProvider = {
 			async listModels() {
-				return ["model-a"];
+				return [{ id: "model-a", contextLength: null }];
 			},
 			async *streamChat() {
 				yield { type: "token", text: "before" } satisfies StreamEvent;
@@ -218,7 +224,27 @@ describe("runChat", () => {
 		expect(events.at(-1)).toEqual({ type: "error", message: "connection reset" });
 		expect(repos.messages.listByConversation(conversation.id)[1]).toMatchObject({
 			content: "before",
-			status: "error"
+			status: "error",
+			stats: null
+		});
+	});
+
+	it("completes a reply without stats when the provider ends silently", async () => {
+		const conversation = makeConversation();
+		await collect(
+			runChat({
+				repositories: repos,
+				registry: registryFor(scriptedProvider([{ type: "token", text: "whole" }])),
+				conversation,
+				content: "hi",
+				model,
+				signal: new AbortController().signal
+			})
+		);
+		expect(repos.messages.listByConversation(conversation.id)[1]).toMatchObject({
+			content: "whole",
+			status: "complete",
+			stats: null
 		});
 	});
 
@@ -246,7 +272,7 @@ describe("runChat", () => {
 		await collect(
 			runChat({
 				repositories: repos,
-				registry: registryFor(scriptedProvider([{ type: "done" }], captured)),
+				registry: registryFor(scriptedProvider([{ type: "done", stats }], captured)),
 				conversation,
 				content: "second question",
 				model,
@@ -267,7 +293,7 @@ describe("runChat", () => {
 		await collect(
 			runChat({
 				repositories: repos,
-				registry: registryFor(scriptedProvider([{ type: "done" }], captured)),
+				registry: registryFor(scriptedProvider([{ type: "done", stats }], captured)),
 				conversation: makeConversation(),
 				content: "hi",
 				model,
@@ -301,7 +327,7 @@ describe("runChat", () => {
 				scriptedProvider([
 					{ type: "token", text: "partial" },
 					{ type: "token", text: " never seen" },
-					{ type: "done" }
+					{ type: "done", stats }
 				])
 			),
 			conversation,

@@ -21,7 +21,7 @@
 	}
 
 	let rows: Row[] = $derived(
-		groups.flatMap((group) => group.models.map((modelId) => ({ group, modelId })))
+		groups.flatMap((group) => group.models.map(({ id }) => ({ group, modelId: id })))
 	);
 
 	function isSelected(row: Row): boolean {
@@ -123,7 +123,7 @@
 			<div class="options">
 				{#each groups as group (group.providerId)}
 					<div class="group-label">{group.name}</div>
-					{#each group.models as modelId (modelId)}
+					{#each group.models as { id: modelId } (modelId)}
 						<button
 							class="option {rowIndex(group, modelId) === activeIndex ? 'active' : ''}"
 							role="option"

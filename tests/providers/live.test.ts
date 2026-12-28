@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamEvent } from "../../src/lib/domain/types";
 import { closeDatabase, createDatabase, type AppDatabase } from "../../src/lib/server/db/client";
 import { createRepositories } from "../../src/lib/server/db/repositories";
@@ -54,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	vi.useRealTimers();
 	if (server) {
 		await new Promise<void>((resolve) => server?.close(() => resolve()));
 		server = undefined;
@@ -69,6 +70,7 @@ afterEach(async () => {
 
 describe("provider registry against a live mock server", () => {
 	it("lists models and streams tokens through the registry", async () => {
+		vi.useFakeTimers({ toFake: ["performance"] });
 		server = await startMockServer();
 		const port = (server.address() as AddressInfo).port;
 		const provider = createRepositories(db).providers.create({
@@ -82,7 +84,10 @@ describe("provider registry against a live mock server", () => {
 		const registry = createProviderRegistry(db);
 		const resolved = registry.get(provider.id);
 		expect(resolved).toBeDefined();
-		await expect(resolved?.listModels()).resolves.toEqual(["mock-model", "mock-model-2"]);
+		await expect(resolved?.listModels()).resolves.toEqual([
+			{ id: "mock-model", contextLength: null },
+			{ id: "mock-model-2", contextLength: null }
+		]);
 
 		const events: StreamEvent[] = [];
 		for await (const event of resolved?.streamChat({
@@ -96,7 +101,7 @@ describe("provider registry against a live mock server", () => {
 			{ type: "token", text: ", world!" },
 			{
 				type: "done",
-				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+				stats: { contextTokens: 8, tokensPerSecond: null, durationMs: 0 }
 			}
 		]);
 	});

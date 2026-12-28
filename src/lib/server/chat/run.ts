@@ -3,6 +3,7 @@ import type {
 	MessageStatus,
 	ModelRef,
 	ProviderId,
+	ReplyStats,
 	RunState,
 	StreamEvent
 } from "../../domain/types";
@@ -84,7 +85,11 @@ async function* streamRun(
 		.map((message) => ({ role: message.role, content: message.content }));
 
 	let accumulated = "";
-	const finalize = (status: MessageStatus, terminal: RunState): void => {
+	const finalize = (
+		status: MessageStatus,
+		terminal: RunState,
+		stats: ReplyStats | null = null
+	): void => {
 		// Only a streaming run can reach a terminal state, and only once.
 		if (state.phase !== "streaming") {
 			return;
@@ -92,7 +97,8 @@ async function* streamRun(
 		state = terminal;
 		repositories.messages.update(placeholder.id, {
 			content: accumulated,
-			status
+			status,
+			stats
 		});
 		repositories.conversations.touch(conversation.id);
 	};
@@ -110,7 +116,7 @@ async function* streamRun(
 				continue;
 			}
 			if (event.type === "done") {
-				finalize("complete", { phase: "done" });
+				finalize("complete", { phase: "done" }, event.stats);
 				yield event;
 				return;
 			}
@@ -132,7 +138,7 @@ async function* streamRun(
 		// provider returned silently on abort, or the consumer abandoned the
 		// generator. Adapters return silently only when the signal aborted,
 		// so a silent end with a live signal is a completed stream that
-		// simply had no usage chunk.
+		// closed without its end marker.
 		if (state.phase === "streaming") {
 			if (signal.aborted) {
 				finalize("aborted", { phase: "aborted" });

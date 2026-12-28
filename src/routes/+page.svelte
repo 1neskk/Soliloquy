@@ -106,7 +106,7 @@
 			modelGroups = (await modelsRes.json()) as ModelGroup[];
 			const first = modelGroups[0];
 			if (first?.models[0]) {
-				selectedModel = { providerId: first.providerId, modelId: first.models[0] };
+				selectedModel = { providerId: first.providerId, modelId: first.models[0].id };
 			}
 		}
 		if (convRes?.ok) {
@@ -125,7 +125,8 @@
 			const model = data.conversation.model;
 			const available = modelGroups.some(
 				(group) =>
-					group.providerId === model.providerId && group.models.includes(model.modelId)
+					group.providerId === model.providerId &&
+					group.models.some((entry) => entry.id === model.modelId)
 			);
 			if (available) selectedModel = model;
 		} finally {

@@ -12,6 +12,7 @@ import type {
 	ProviderInput,
 	ProviderKind,
 	ProviderSummary,
+	ReplyStats,
 	Role
 } from "../../domain/types";
 import {
@@ -117,7 +118,8 @@ function toMessage(row: MessageRow): Message {
 				? { providerId: asProviderId(row.providerId), modelId: row.modelId }
 				: null,
 		status: row.status as MessageStatus,
-		createdAt: row.createdAt
+		createdAt: row.createdAt,
+		stats: row.stats
 	};
 }
 
@@ -307,7 +309,8 @@ export function createRepositories(db: AppDatabase) {
 					content: input.content,
 					model: input.model,
 					status: input.status,
-					createdAt: nowIso()
+					createdAt: nowIso(),
+					stats: null
 				};
 				db.insert(messages)
 					.values({
@@ -318,7 +321,8 @@ export function createRepositories(db: AppDatabase) {
 						providerId: message.model?.providerId ?? null,
 						modelId: message.model?.modelId ?? null,
 						status: message.status,
-						createdAt: message.createdAt
+						createdAt: message.createdAt,
+						stats: message.stats
 					})
 					.run();
 				return message;
@@ -336,10 +340,10 @@ export function createRepositories(db: AppDatabase) {
 
 			update(
 				id: MessageId,
-				input: { content: string; status: MessageStatus }
+				input: { content: string; status: MessageStatus; stats: ReplyStats | null }
 			): void {
 				db.update(messages)
-					.set({ content: input.content, status: input.status })
+					.set({ content: input.content, status: input.status, stats: input.stats })
 					.where(eq(messages.id, id))
 					.run();
 			}

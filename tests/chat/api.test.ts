@@ -316,7 +316,14 @@ describe("GET /api/models", () => {
 		const response = await listModels();
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual([
-			{ providerId, name: "mock", models: ["mock-model", "mock-model-2"] }
+			{
+				providerId,
+				name: "mock",
+				models: [
+					{ id: "mock-model", contextLength: null },
+					{ id: "mock-model-2", contextLength: null }
+				]
+			}
 		]);
 	});
 });
@@ -336,7 +343,11 @@ describe("POST /api/conversations/[id]/messages", () => {
 			{ type: "token", text: ", world!" },
 			{
 				type: "done",
-				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+				stats: {
+					contextTokens: 8,
+					tokensPerSecond: expect.any(Number),
+					durationMs: expect.any(Number)
+				}
 			}
 		]);
 		const messages = createRepositories(db).messages.listByConversation(
@@ -365,7 +376,11 @@ describe("POST /api/conversations/[id]/messages", () => {
 			{ type: "token", text: ", world!" },
 			{
 				type: "done",
-				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+				stats: {
+					contextTokens: 8,
+					tokensPerSecond: expect.any(Number),
+					durationMs: expect.any(Number)
+				}
 			}
 		]);
 		const messages = createRepositories(db).messages.listByConversation(

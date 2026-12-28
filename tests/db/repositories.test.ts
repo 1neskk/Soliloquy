@@ -91,7 +91,7 @@ describe("repositories", () => {
 			model: null,
 			status: "streaming"
 		});
-		repos.messages.update(message.id, { content: "partial reply", status: "aborted" });
+		repos.messages.update(message.id, { content: "partial reply", status: "aborted", stats: null });
 		const updated = repos.messages.listByConversation(conversation.id)[0];
 		expect(updated?.content).toBe("partial reply");
 		expect(updated?.status).toBe("aborted");
@@ -212,7 +212,11 @@ describe("repositories", () => {
 			const rows = reopened.$client
 				.prepare("SELECT name FROM __migrations ORDER BY name")
 				.all() as { name: string }[];
-			expect(rows.map((row) => row.name)).toEqual(["0000_init.sql", "0001_suggestions.sql"]);
+			expect(rows.map((row) => row.name)).toEqual([
+				"0000_init.sql",
+				"0001_suggestions.sql",
+				"0002_reply_stats.sql"
+			]);
 			const tables = reopened.$client
 				.prepare(
 					"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('providers', 'conversations', 'messages') ORDER BY name"
