@@ -23,10 +23,13 @@ Not included: web search, MCP, tools that change something, embeddings, text rec
 Two migrations run on startup. They add a column to `messages`, a column to `providers`, and two tables. Every chat now goes through the tool loop. A provider without permission gets plain chat requests, as before. The policy applies to every page. A backup now contains document text in plain form. The Docker image sets `BODY_SIZE_LIMIT` to 25 MB for all routes.
 
 ## Verification
-- `pnpm check` 0 errors, `pnpm lint` clean, `pnpm test` 256/256, `pnpm build` ok.
+- `pnpm check` 0 errors, `pnpm lint` clean, `pnpm test` 257/257, `pnpm build` ok.
 - 107 deliberate breaks of the new server and stream code each made a test fail.
 - Headless Chrome with the built app and a mock model: calls while running, failed, stopped, and after a reload. An open call stays open while text streams. Uploads, drops, errors, toggles, and delete in settings.
 - A hostile reply loaded nine remote files before the policy and none after it. Theme, KaTeX, code colors, WebGL, and glass work with it, also in `pnpm dev`.
 - The PDF and document tests also pass on Node 22, which the Docker image uses. A database of the previous version upgrades and keeps its chats.
-- Live model run: to be filled in.
-- Not tested: Firefox, Safari, a real screen reader, a container build.
+- Live run on Basalt with invented documents, `Qwen4-35B-A3B` and `Muse-Glimmer-1.5-30B`, each through both provider kinds: all 32 replies were right. That includes a question the lease does not answer, arithmetic that needs no search, and a document with a planted instruction, which both models refused.
+- `read_document` ends with where to continue. Before, `Muse-Glimmer-1.5-30B` read parts again in 6 of 6 summaries, after it in 1 of 6. The median time went from 18.4 to 9.0 seconds.
+- Headless Chrome with `Muse-Glimmer-1.5-30B`: an answer from a PDF that Chrome printed, a stop in the middle of a reply with calls, and the next question in the same chat.
+- Docker image: it builds, reads a PDF, takes a 6 MB file, and refuses a 22 MB file with the message of the app.
+- Not tested: OpenRouter, Firefox, Safari, a real screen reader.
