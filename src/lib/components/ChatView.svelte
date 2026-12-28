@@ -1,16 +1,23 @@
 <script lang="ts">
 	import { highlightCodeBlocks } from "$lib/chat/highlight";
 	import { renderMarkdown } from "$lib/chat/markdown";
+	import { contextLengthOf } from "$lib/chat/models";
+	import { describeStats } from "$lib/chat/stats";
+	import type { ModelGroup } from "$lib/chat/types";
 	import type { Message } from "$lib/domain/types";
 
 	interface Props {
 		messages: Message[];
+		groups: ModelGroup[];
 		onRetry: (message: Message) => void;
 	}
 
-	let { messages, onRetry }: Props = $props();
+	let { messages, groups, onRetry }: Props = $props();
 
 	let containerEl: HTMLElement | undefined = $state();
+
+	/** Only the newest reading describes the KV cache now. */
+	const latestStatsId = $derived(messages.findLast((m) => m.stats)?.id);
 
 	$effect(() => {
 		// Track message contents so the effect re-runs as tokens arrive.
@@ -84,6 +91,16 @@
 					<button class="retry-btn" onclick={() => onRetry(message)}>Retry</button>
 				</div>
 			{/if}
+			{#if message.stats}
+				<div class="stats">
+					{describeStats(
+						message.stats,
+						message.id === latestStatsId
+							? { limit: contextLengthOf(groups, message.model) }
+							: undefined
+					)}
+				</div>
+			{/if}
 		</section>
 	{/each}
 </div>
@@ -130,6 +147,11 @@
 	.copy-btn svg {
 		width: 14px;
 		height: 14px;
+	}
+
+	.stats {
+		font-size: 12px;
+		color: var(--text-3);
 	}
 
 	.error-notice {

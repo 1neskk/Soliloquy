@@ -127,6 +127,8 @@ The column is solid `--bg` that feathers into the ambient backdrop at its sides.
 
 Messages stack vertically in the reading column. User messages and assistant messages are the same width. A small role label above each message names the sender: `You`, or the model name for assistant replies. No avatars. Message actions (copy) appear on hover at the end of a message, in `--text-3`, never in color.
 
+A finished reply ends with one 12px line in `--text-3`, such as `KV cache 3.98K / 262K · 184 t/s · 21.5 s`. Every finished reply shows its generation speed and the time it took, thinking included. Only the last completed reply shows the KV cache, because its reading is how full the cache is now. A figure that the provider does not report is left out. A stopped or failed reply has no line.
+
 ### Composer
 
 A glass card holding a growing textarea. Enter sends, Shift+Enter adds a line. The send button is a round inverted button, disabled when the field is empty. While streaming it becomes a stop button. At the bottom of the card, a 12px hint: `Enter to send · Shift+Enter for a new line`. When the textarea has keyboard focus, the ring goes around the whole card. The card grows to eight rows, then scrolls internally.

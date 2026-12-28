@@ -219,7 +219,9 @@
 	// Follow the reply as it grows, unless the reader scrolled up. This runs
 	// before the DOM update, so it sees where the reader was.
 	$effect.pre(() => {
-		void session.messages.at(-1)?.content;
+		const last = session.messages.at(-1);
+		void last?.content;
+		void last?.stats;
 		if (nearBottom()) void tick().then(scrollToBottom);
 	});
 
@@ -298,7 +300,7 @@
 					</div>
 				</div>
 			{:else}
-				<ChatView messages={session.messages} onRetry={retry} />
+				<ChatView messages={session.messages} groups={modelGroups} onRetry={retry} />
 			{/if}
 		</div>
 	</main>
