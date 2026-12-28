@@ -23,6 +23,7 @@ import {
 } from "../../domain/types";
 import { decryptKey, encryptKey } from "../crypto";
 import type { AppDatabase } from "./client";
+import { createDocumentRepository } from "./documents";
 import { conversations, messages, providers, suggestions } from "./schema";
 
 type ProviderRow = typeof providers.$inferSelect;
@@ -359,6 +360,8 @@ export function createRepositories(db: AppDatabase) {
 					.run();
 			}
 		},
+
+		documents: createDocumentRepository(db),
 
 		suggestions: {
 			list(): string[] {

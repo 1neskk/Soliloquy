@@ -104,6 +104,15 @@ export interface Message {
 	toolCalls: ToolCall[];
 }
 
+/** A file whose text the models may search. */
+export interface DocumentInfo {
+	name: string;
+	/** Of the uploaded file, in bytes. */
+	size: number;
+	parts: number;
+	createdAt: string;
+}
+
 export interface Conversation {
 	id: ConversationId;
 	title: string;

@@ -221,7 +221,8 @@ describe("repositories", () => {
 				"0000_init.sql",
 				"0001_suggestions.sql",
 				"0002_reply_stats.sql",
-				"0003_tool_calls.sql"
+				"0003_tool_calls.sql",
+				"0004_documents.sql"
 			]);
 			const tables = reopened.$client
 				.prepare(

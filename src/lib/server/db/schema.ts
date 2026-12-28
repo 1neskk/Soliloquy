@@ -37,10 +37,17 @@ export const messages = sqliteTable("messages", {
 	seq: integer("seq").primaryKey({ autoIncrement: true })
 });
 
+export const documents = sqliteTable("documents", {
+	name: text("name").primaryKey(),
+	size: integer("size").notNull(),
+	parts: integer("parts").notNull(),
+	createdAt: text("created_at").notNull()
+});
+
 export const suggestions = sqliteTable("suggestions", {
 	id: integer("id").primaryKey(),
 	prompts: text("prompts", { mode: "json" }).$type<string[]>().notNull(),
 	attemptedAt: text("attempted_at").notNull()
 });
 
-export const schema = { providers, conversations, messages, suggestions };
+export const schema = { providers, conversations, messages, documents, suggestions };
