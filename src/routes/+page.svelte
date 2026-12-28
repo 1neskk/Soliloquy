@@ -27,6 +27,7 @@
 	let selectedModel: ModelRef | null = $state(null);
 	let activeConversationId: ConversationId | null = $state(null);
 	let drawerOpen = $state(false);
+	let deleteError: string | null = $state(null);
 	let prefill: string | null = $state(null);
 	let isDark = $state(false);
 
@@ -44,6 +45,7 @@
 
 	function closeDrawer(returnFocus = true) {
 		drawerOpen = false;
+		deleteError = null;
 		if (returnFocus) menuBtnEl?.focus();
 	}
 
@@ -122,11 +124,32 @@
 		}
 	}
 
-	function newChat() {
+	function resetChat() {
 		cancelStream();
 		activeConversationId = null;
 		messages = [];
+	}
+
+	function newChat() {
+		resetChat();
 		closeDrawer();
+	}
+
+	async function deleteConversation(conversation: Conversation): Promise<boolean> {
+		if (!window.confirm(`Delete "${conversation.title}"? This can't be undone.`)) return false;
+		deleteError = null;
+		try {
+			const res = await fetch(`/api/conversations/${conversation.id}`, { method: "DELETE" });
+			// 404 means another tab already deleted it.
+			if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : "request failed";
+			deleteError = `Couldn't delete "${conversation.title}": ${reason}`;
+			return false;
+		}
+		conversations = conversations.filter((entry) => entry.id !== conversation.id);
+		if (conversation.id === activeConversationId) resetChat();
+		return true;
 	}
 
 	function nearBottom(): boolean {
@@ -325,7 +348,9 @@
 		open={drawerOpen}
 		{conversations}
 		activeId={activeConversationId}
+		error={deleteError}
 		onSelect={selectConversation}
+		onDelete={deleteConversation}
 		onNewChat={newChat}
 		onClose={() => closeDrawer()}
 	/>
