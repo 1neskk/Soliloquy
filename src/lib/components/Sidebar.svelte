@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { tick } from "svelte";
 	import { resolve } from "$app/paths";
 	import { running } from "$lib/chat/session.svelte";
 	import type { DrawerMode } from "$lib/chat/types";
+	import RenameForm from "$lib/components/RenameForm.svelte";
 	import type { Conversation, ConversationId } from "$lib/domain/types";
 
 	interface Props {
@@ -9,8 +11,12 @@
 		conversations: Conversation[];
 		activeId: ConversationId | null;
 		error: string | null;
+		/** The model that suggests titles. */
+		titleModelId: string | null;
 		onSelect: (id: ConversationId) => void;
 		onDelete: (conversation: Conversation) => Promise<boolean>;
+		onRename: (conversation: Conversation, title: string) => Promise<boolean>;
+		onSuggestTitle: (conversation: Conversation, signal: AbortSignal) => Promise<string | null>;
 		onNewChat: () => void;
 		/** The user started something a stray pointer must not close. */
 		onPin: () => void;
@@ -24,8 +30,11 @@
 		conversations,
 		activeId,
 		error,
+		titleModelId,
 		onSelect,
 		onDelete,
+		onRename,
+		onSuggestTitle,
 		onNewChat,
 		onPin,
 		onPointerEnter,
@@ -34,6 +43,7 @@
 	}: Props = $props();
 
 	let drawerEl: HTMLElement | undefined = $state();
+	let renamingId: ConversationId | null = $state(null);
 
 	function relativeTime(iso: string): string {
 		const date = new Date(iso);
@@ -54,7 +64,7 @@
 		}
 		if (event.key === "Tab" && mode === "open" && drawerEl) {
 			const focusable = Array.from(
-				drawerEl.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
+				drawerEl.querySelectorAll<HTMLElement>('button, input, a[href], [tabindex]:not([tabindex="-1"])')
 			).filter((el) => !el.hasAttribute("disabled"));
 			if (focusable.length === 0) return;
 			const first = focusable[0];
@@ -73,6 +83,17 @@
 		drawerEl?.querySelector<HTMLElement>("button")?.focus();
 	}
 
+	function startRename(conversation: Conversation) {
+		onPin();
+		renamingId = conversation.id;
+	}
+
+	async function endRename(conversation: Conversation) {
+		renamingId = null;
+		await tick();
+		drawerEl?.querySelector<HTMLElement>(`[data-rename="${conversation.id}"]`)?.focus();
+	}
+
 	async function handleDelete(conversation: Conversation) {
 		onPin();
 		// The focused delete button leaves the page with its row.
@@ -80,6 +101,7 @@
 	}
 
 	$effect(() => {
+		if (mode === "closed") renamingId = null;
 		if (mode === "open" && !drawerEl?.contains(document.activeElement)) focusFirst();
 	});
 </script>
@@ -114,23 +136,41 @@
 	<nav class="conv-list" aria-label="Conversations">
 		{#each conversations as conversation (conversation.id)}
 			<div class="conv-row {conversation.id === activeId ? 'active' : ''}">
-				<button
-					class="conv-item"
-					aria-current={conversation.id === activeId ? "true" : undefined}
-					onclick={() => onSelect(conversation.id)}
-				>
-					<div class="title">{conversation.title}</div>
-					<div class="when">
-						{running.has(conversation.id) ? "Generating…" : relativeTime(conversation.updatedAt)}
-					</div>
-				</button>
-				<button
-					class="icon-btn delete"
-					aria-label="Delete {conversation.title}"
-					onclick={() => void handleDelete(conversation)}
-				>
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
-				</button>
+				{#if renamingId === conversation.id}
+					<RenameForm
+						title={conversation.title}
+						modelId={titleModelId}
+						onSave={(title) => onRename(conversation, title)}
+						onSuggest={(signal) => onSuggestTitle(conversation, signal)}
+						onDone={() => void endRename(conversation)}
+					/>
+				{:else}
+					<button
+						class="conv-item"
+						aria-current={conversation.id === activeId ? "true" : undefined}
+						onclick={() => onSelect(conversation.id)}
+					>
+						<div class="title">{conversation.title}</div>
+						<div class="when">
+							{running.has(conversation.id) ? "Generating…" : relativeTime(conversation.updatedAt)}
+						</div>
+					</button>
+					<button
+						class="icon-btn"
+						aria-label="Rename {conversation.title}"
+						data-rename={conversation.id}
+						onclick={() => startRename(conversation)}
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>
+					</button>
+					<button
+						class="icon-btn delete"
+						aria-label="Delete {conversation.title}"
+						onclick={() => void handleDelete(conversation)}
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+					</button>
+				{/if}
 			</div>
 		{/each}
 	</nav>
@@ -244,8 +284,11 @@
 		padding: 10px 12px;
 	}
 
-	.delete {
+	.conv-row .icon-btn {
 		flex: none;
+	}
+
+	.delete {
 		margin-right: 8px;
 	}
 

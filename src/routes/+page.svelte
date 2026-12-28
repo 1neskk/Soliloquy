@@ -15,7 +15,7 @@
 	let modelGroups: ModelGroup[] = $state([]);
 	let selectedModel: ModelRef | null = $state(null);
 	let drawer: DrawerMode = $state("closed");
-	let deleteError: string | null = $state(null);
+	let drawerError: string | null = $state(null);
 	let prefill: string | null = $state(null);
 	let isDark = $state(false);
 
@@ -33,7 +33,7 @@
 
 	function closeDrawer(returnFocus = true) {
 		drawer = "closed";
-		deleteError = null;
+		drawerError = null;
 		if (returnFocus) menuBtnEl?.focus();
 	}
 
@@ -127,20 +127,62 @@
 
 	async function deleteConversation(conversation: Conversation): Promise<boolean> {
 		if (!window.confirm(`Delete "${conversation.title}"? This can't be undone.`)) return false;
-		deleteError = null;
+		drawerError = null;
 		try {
 			const res = await fetch(`/api/conversations/${conversation.id}`, { method: "DELETE" });
 			// 404 means another tab already deleted it.
 			if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : "request failed";
-			deleteError = `Couldn't delete "${conversation.title}": ${reason}`;
+			drawerError = `Couldn't delete "${conversation.title}": ${reason}`;
 			return false;
 		}
 		running.get(conversation.id)?.stop();
 		conversations = conversations.filter((entry) => entry.id !== conversation.id);
 		if (conversation.id === session.conversationId) session = new ChatSession();
 		return true;
+	}
+
+	async function renameConversation(conversation: Conversation, title: string): Promise<boolean> {
+		drawerError = null;
+		try {
+			const res = await fetch(`/api/conversations/${conversation.id}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ title })
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const renamed = (await res.json()) as Conversation;
+			conversations = conversations.map((entry) => (entry.id === renamed.id ? renamed : entry));
+			return true;
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : "request failed";
+			drawerError = `Couldn't rename "${conversation.title}": ${reason}`;
+			return false;
+		}
+	}
+
+	async function suggestTitle(
+		conversation: Conversation,
+		signal: AbortSignal
+	): Promise<string | null> {
+		drawerError = null;
+		try {
+			const res = await fetch(`/api/conversations/${conversation.id}/title`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ model: selectedModel }),
+				signal
+			});
+			const body = (await res.json()) as { title?: string; error?: string };
+			if (!body.title) throw new Error(body.error ?? `HTTP ${res.status}`);
+			return body.title;
+		} catch (error) {
+			if (signal.aborted) return null;
+			const reason = error instanceof Error ? error.message : "request failed";
+			drawerError = `Couldn't suggest a title: ${reason}`;
+			return null;
+		}
 	}
 
 	function nearBottom(): boolean {
@@ -260,9 +302,12 @@
 		mode={drawer}
 		{conversations}
 		activeId={session.conversationId}
-		error={deleteError}
+		error={drawerError}
+		titleModelId={selectedModel?.modelId ?? null}
 		onSelect={selectConversation}
 		onDelete={deleteConversation}
+		onRename={renameConversation}
+		onSuggestTitle={suggestTitle}
 		onNewChat={newChat}
 		onPin={() => (drawer = "open")}
 		onPointerEnter={() => clearTimeout(leaveTimer)}

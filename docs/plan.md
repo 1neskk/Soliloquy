@@ -249,7 +249,7 @@ The order is linear on purpose. One user, one repo, no parallel branches to reco
 - System prompt editing. Store it on the conversation now. Add an edit control only if you need more than one prompt.
 - Secret rotation. Changing `PROVIDER_KEY_SECRET` makes stored keys unreadable. Re-enter keys from the settings UI. Rotation tooling waits.
 - Syntax highlighter. `highlight.js` wins for v1 on bundle size. Switch to Shiki only if rendering quality becomes a problem.
-- Conversation titles. Derive the title from the first user message in v1. Summary generation by a model waits.
+- Conversation titles. A new conversation takes its title from the first user message. The user can rename it or ask a model for a suggestion. Automatic titles from a model wait.
 
 ## What stays unproven until the PRs land
 

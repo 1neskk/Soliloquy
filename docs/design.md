@@ -141,9 +141,11 @@ The drawer has three modes:
 | --- | --- | --- |
 | `closed` | Default | Hidden and inert. |
 | `peek` | The pointer enters the menu button | No scrim. Focus stays where it was, so you can keep typing. Closes 250ms after the pointer leaves the button and the drawer. |
-| `open` | Click, tap, or keyboard on the menu button. Also a delete during `peek`. | A dialog with a light scrim and trapped focus. Closes on scrim click, Escape, or selecting a conversation. Focus returns to the menu button. |
+| `open` | Click, tap, or keyboard on the menu button. Also a rename or a delete during `peek`. | A dialog with a light scrim and trapped focus. Closes on scrim click, Escape, or selecting a conversation. Focus returns to the menu button. |
 
-Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a delete button that is always visible. It asks for confirmation and keeps the drawer open. Footer: a settings link.
+Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a rename and a delete button that are always visible. Delete asks for confirmation and keeps the drawer open. Footer: a settings link.
+
+Rename turns the title into a text field in the same row. Enter or the check button saves. Escape cancels the rename and leaves the drawer open. The sparkle button asks the model selected in the header for a title and puts it in the field. Nothing is saved until the user saves.
 
 ### Empty state
 
