@@ -33,6 +33,7 @@
 
 	let scrollEl: HTMLElement | undefined = $state();
 	let menuBtnEl: HTMLButtonElement | undefined = $state();
+	let dockHeight = $state(0);
 
 	const streaming = $derived(phase.phase === "streaming");
 	const isEmpty = $derived(messages.length === 0 && !activeConversationId);
@@ -282,36 +283,35 @@
 
 <div class="app">
 	<header class="header">
-		<div class="header-inner">
-			<button
-				bind:this={menuBtnEl}
-				class="icon-pill glass"
-				aria-label="Open conversation history"
-				onclick={() => (drawerOpen = true)}
-			>
-				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-			</button>
-			<ModelPicker
-				groups={modelGroups}
-				selected={selectedModel}
-				onSelect={(model) => (selectedModel = model)}
-			/>
-			<div class="spacer"></div>
-			<button class="icon-pill glass" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
+		<button
+			bind:this={menuBtnEl}
+			class="icon-pill glass"
+			aria-label="Open conversation history"
+			onclick={() => (drawerOpen = true)}
+		>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+		</button>
+		<ModelPicker
+			groups={modelGroups}
+			selected={selectedModel}
+			onSelect={(model) => (selectedModel = model)}
+		/>
+		<div class="tools glass">
+			<button class="tool" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
 				{#if isDark}
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
 				{:else}
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
 				{/if}
 			</button>
-			<a class="icon-pill glass" href={resolve("/settings")} aria-label="Settings">
+			<a class="tool" href={resolve("/settings")} aria-label="Settings">
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg>
 			</a>
 		</div>
 	</header>
 
-	<main bind:this={scrollEl} class="scroll">
-		<div class="column">
+	<main bind:this={scrollEl} class="scroll" style:--dock-height="{dockHeight}px">
+		<div class="column {isEmpty ? '' : 'reading'}">
 			{#if modelGroups.length === 0}
 				<p class="no-models">No providers available. Add one in Settings.</p>
 			{:else if isEmpty}
@@ -331,17 +331,15 @@
 		</div>
 	</main>
 
-	<div class="composer-zone">
-		<div class="column">
-			<Composer
-				streaming={streaming}
-				disabled={!selectedModel}
-				{prefill}
-				onSend={(content) => void send(content)}
-				onStop={stop}
-				onPrefillConsumed={() => (prefill = null)}
-			/>
-		</div>
+	<div bind:clientHeight={dockHeight} class="dock">
+		<Composer
+			streaming={streaming}
+			disabled={!selectedModel}
+			{prefill}
+			onSend={(content) => void send(content)}
+			onStop={stop}
+			onPrefillConsumed={() => (prefill = null)}
+		/>
 	</div>
 
 	<Sidebar
@@ -358,70 +356,95 @@
 
 <style>
 	.app {
-		display: flex;
-		flex-direction: column;
+		position: relative;
 		height: 100dvh;
 	}
 
-	.header {
-		padding: 16px 0 8px;
+	/* The chrome floats over the scroller, so messages pass under the glass. */
+	.scroll {
+		height: 100%;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-gutter: stable both-edges;
+		padding: 64px 0 var(--dock-height);
+		scroll-padding: 72px 0 var(--dock-height);
 	}
 
-	.header-inner {
+	.header,
+	.dock {
+		position: absolute;
+		inset-inline: 0;
+		z-index: 10;
 		max-width: 720px;
 		margin: 0 auto;
-		padding: 0 16px;
+		padding-inline: 8px;
+		pointer-events: none;
+	}
+
+	.header > :global(*),
+	.dock > :global(*) {
+		pointer-events: auto;
+	}
+
+	.header {
+		top: 16px;
 		display: flex;
 		align-items: center;
 		gap: 8px;
 	}
 
-	.icon-pill {
+	.dock {
+		bottom: 0;
+		padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+	}
+
+	.icon-pill,
+	.tool {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 36px;
-		height: 36px;
+		width: 40px;
+		height: 40px;
 		border-radius: 999px;
 		flex: none;
 		color: inherit;
 		text-decoration: none;
 	}
 
-	.icon-pill svg {
+	.icon-pill svg,
+	.tool svg {
 		width: 18px;
 		height: 18px;
 	}
 
-	.spacer {
-		flex: 1;
+	.tools {
+		display: flex;
+		margin-left: auto;
+		border-radius: 999px;
 	}
 
-	.scroll {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
+	.tool {
+		height: 38px;
+		transition: background 150ms ease;
+	}
+
+	.tool:hover {
+		background: var(--surface-2);
 	}
 
 	.column {
+		min-height: 100%;
 		max-width: 720px;
 		margin: 0 auto;
-		padding: 0 24px;
-	}
-
-	@media (max-width: 640px) {
-		.column {
-			padding: 0 16px;
-		}
-	}
-
-	.scroll .column {
-		padding-top: 24px;
-		padding-bottom: 24px;
-		min-height: 100%;
+		padding: 32px 24px;
 		display: flex;
 		flex-direction: column;
-		justify-content: flex-start;
+	}
+
+	/* Messages sit on solid canvas that feathers into the ambient light. */
+	.reading {
+		background: var(--bg);
+		box-shadow: 0 0 96px 72px var(--bg);
 	}
 
 	.empty {
@@ -432,11 +455,10 @@
 		gap: 28px;
 		text-align: center;
 		flex: 1;
-		min-height: 55vh;
 	}
 
 	.empty h1 {
-		font-size: 28px;
+		font-size: 30px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
@@ -445,12 +467,12 @@
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 8px;
-		max-width: 560px;
+		gap: 10px;
+		max-width: 600px;
 	}
 
 	.suggestion {
-		padding: 8px 14px;
+		padding: 10px 18px;
 		border-radius: 999px;
 		font-size: 14px;
 		font-weight: 500;
@@ -462,7 +484,9 @@
 		padding: 48px 0;
 	}
 
-	.composer-zone {
-		padding: 12px 0 calc(24px + env(safe-area-inset-bottom, 0px));
+	@media (max-width: 640px) {
+		.column {
+			padding-inline: 16px;
+		}
 	}
 </style>
