@@ -70,7 +70,7 @@ All secondary text meets WCAG AA on its background in both themes. The light can
 
 ### Shape and space
 
-- Radius. Composer, drawer, confirm dialog, and settings form 28px. Model menu 24px. Provider cards 20px. Rows, inputs, and buttons inside a panel 14px. Code blocks 12px. Pills full round.
+- Radius. Composer, drawer, confirm dialog, and settings form 28px. Model menu 24px. Cards in settings 20px. Rows, inputs, and buttons inside a panel 14px. Code blocks 12px. Pills full round.
 - Reading column. Max width 720px, centered, 24px side padding on desktop, 16px on mobile.
 - Message rhythm. 28px between messages. Role label sits 6px above its message.
 - Header. 52px high, 12px from the top and sides of the window.
@@ -189,6 +189,13 @@ A model writes the prompts from the titles of recent chats. The page shows the s
 
 Same tokens and dimmed backdrop, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Its inputs are recessed wells. The back link is a glass pill. Delete stays monochrome and opens the confirm dialog.
 
+Documents follow under a second heading, in two solid cards.
+
+- The first card has one line about what can be added, an inverted `Add files` button, and one row per document: name, size, parts, date, and a delete button. Files can also be dropped on it. Its edge turns `--text-1` while a file is over it.
+- An upload is a row at the top of the same card. It reads `Waiting…`, then `Uploading 42%`, then `Reading…`. A refused file stays there with the reason until it is dismissed.
+- The second card, `Who can search them`, has one checkbox per enabled provider and one sentence that says what is sent to it.
+- A notice with a `--text-1` border sits between the cards while documents exist and no provider may search them.
+
 ### Responsive
 
 Below 640px the column padding drops to 16px and the composer spans the width minus 8px margins. The drawer takes 85vw. The header keeps all four controls. Nothing requires two fingers or a hover.
@@ -200,8 +207,9 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 - Confirm dialog. A glass panel in the center of the window, over a scrim that also dims the drawer. A title, one sentence that names what is lost, then Cancel and an inverted button for the action. Cancel has the focus, so a stray Enter is harmless. Escape or a click outside also cancels. The focus returns to the button that opened it.
 - Theme toggle. A sun or moon icon in the header, next to settings. One click flips the theme and persists the choice.
 - Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
+- Tool call. One 13px line in `--text-2` where the call happened, such as `Searched documents for "pets lease"`. While it runs it reads `Searching documents for "pets lease"…`. A call that did not finish reads `Searching documents for "pets lease" failed` or `… stopped`. Calls with no text between them are one group. A finished call opens to its result in a `--surface-2` box, at most 240px high. The result is plain text, never HTML or markdown.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
-- Streaming. A thin caret at the end of the growing message. It breathes, it does not blink. While waiting for the first token, a small `Thinking…` label in `--text-3`. No shimmer, no skeleton.
+- Streaming. A thin caret at the end of the growing message. It breathes, it does not blink. While waiting for the first token, a small `Thinking…` label in `--text-3`. The label comes back while the model reads the results of its calls. No shimmer, no skeleton.
 - Stopped. The partial reply stays. A small `Stopped` label under it.
 - Error. A neutral inline notice with the message and a retry action. No red.
 
@@ -215,8 +223,8 @@ Use one of these moves for anything new. They live in `src/app.css`, except `lin
 | Flow, `.flow` and `.drop` | Header controls, chats, models | One droplet is the highlight of the whole group. It glides to the control under the pointer. |
 | Give, `--give` | Buttons and links | The control yields to a press at once and springs back. The wider it is, the less it yields. |
 | Light, `.glass::after` | Glass panels | The edge near the pointer catches light. A focused composer is lit all around. |
-| Condense, `.condense` | Greeting, suggestions, provider cards, notices | Something new appears. Glass grows from a drop. Everything else sharpens out of a blur. |
-| Evaporate, `linger` | Deleted chats and providers | The row blurs away and the ones below move up. |
+| Condense, `.condense` | Greeting, suggestions, provider cards, documents, notices | Something new appears. Glass grows from a drop. Everything else sharpens out of a blur. |
+| Evaporate, `linger` | Deleted chats, providers, and documents | The row blurs away and the ones below move up. |
 | Swap, `.swap` | Theme icon, send and stop | One icon turns into the other in the same place. |
 
 Three tokens hold the timing. Each is a duration and the curve of a spring.

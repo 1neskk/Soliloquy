@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build a personal chat interface for one user. The app runs on a homelab host and serves only through the tailnet. It replaces the chat surface of Open WebUI for daily use. It does not copy the admin, multi-user, or document features of Open WebUI.
+Build a personal chat interface for one user. The app runs on a homelab host and serves only through the tailnet. It replaces the chat surface of Open WebUI for daily use. It does not copy the admin or multi-user features of Open WebUI.
 
 The smallest useful version is a chat window that streams replies, keeps conversation history in SQLite, and talks to local and cloud model providers through one provider abstraction.
 
@@ -17,6 +17,7 @@ You answered these questions on 2026-12-27.
 - Added on 2026-12-27. Provider settings UI in v1. Add, edit, disable, and test providers from the app. The config file seeds the database on first startup only.
 - Added on 2026-12-27. LaTeX rendering in v1. Inline math with `$...$` and display math with `$$...$$`.
 - Added on 2026-12-27. Design direction. Clean and minimal. Monochrome, Inter, glass chrome, both themes with a manual toggle. See `docs/design.md`.
+- Added on 2026-12-28. Documents and tool calls. A model can search and read the user's documents in the middle of a reply. Each provider needs permission first.
 
 ## Assumptions you can veto
 
@@ -58,6 +59,8 @@ interface Provider {
 	baseUrl: string;
 	enabled: boolean;
 	hasKey: boolean;
+	// Whether its models may search the documents. Off for a new provider.
+	readsDocuments: boolean;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -95,12 +98,32 @@ type Role = "user" | "assistant" | "system";
 type MessageStatus = "complete" | "streaming" | "aborted" | "error";
 
 // What a finished reply cost. Null fields are figures the provider did not report.
+// A reply with tool calls takes several requests. The first two figures describe the last one.
 interface ReplyStats {
 	// Prompt and reply, thinking included. This is what the chat fills in the KV cache.
 	contextTokens: number | null;
 	tokensPerSecond: number | null;
-	// From the request to the last token.
+	// From the first request to the last token, tools included.
 	durationMs: number;
+}
+
+interface ToolRequest {
+	id: string;
+	name: string;
+	// JSON, as the model wrote it.
+	arguments: string;
+}
+
+interface ToolResult {
+	ok: boolean;
+	text: string;
+}
+
+interface ToolCall extends ToolRequest {
+	// Offset in the message content where the call happened.
+	at: number;
+	// Null while it runs, and for good when the reply stopped first.
+	result: ToolResult | null;
 }
 
 interface Message {
@@ -113,6 +136,17 @@ interface Message {
 	createdAt: string;
 	// Null for user messages, unfinished replies, and replies stored before stats existed.
 	stats: ReplyStats | null;
+	// In the order they happened. Empty for user messages.
+	toolCalls: ToolCall[];
+}
+
+// A file whose text the models may search.
+interface DocumentInfo {
+	name: string;
+	// Of the uploaded file, in bytes.
+	size: number;
+	parts: number;
+	createdAt: string;
 }
 
 interface Conversation {
@@ -126,6 +160,8 @@ interface Conversation {
 
 type StreamEvent =
 	| { type: "token"; text: string }
+	| { type: "tool_call"; call: ToolCall }
+	| { type: "tool_result"; id: string; result: ToolResult }
 	| { type: "done"; stats: ReplyStats }
 	| { type: "error"; message: string };
 
@@ -143,15 +179,23 @@ Rules that follow from the shapes.
 - The stored provider row holds an encrypted key. The server decrypts it only when it calls the provider. No API response contains a key or a masked key value.
 - The server stores the system prompt on the conversation. It does not store a system message row.
 - Every request starts with the platform prompt in `src/lib/server/chat/platform-prompt.ts`, which tells the model what the UI can render. The conversation's system prompt follows it. The platform prompt is not stored, so an edit applies to old conversations too.
-- A message has text only in v1. No attachments, no tool calls, no images. Math source stays in the message text. The UI renders it. The database never stores rendered HTML.
+- A message has text and tool calls. No attachments, no images. Math source stays in the message text. The UI renders it. The database never stores rendered HTML.
+- One reply is one message, however many requests it takes. A model that calls tools gets the results in a further request, until it answers without a call. After eight rounds of calls it has to answer.
+- A tool never ends a reply. A tool that fails, an unknown name, and wrong arguments become a result with `ok: false`, and the model reads the reason.
+- A new tool is one `defineTool` entry in `src/lib/server/chat/tools.ts`. `toolsFor` decides which provider gets it.
+- If a server refuses a request that has tools, the same reply starts again without them. Many models can't use tools.
+- The name of a document is its identity. An upload with the same name replaces it. The app stores the text in parts of up to 1200 characters and does not keep the file.
+- Document search matches words, not meaning. There is no embedding model. The model writes the query, so it can put several words for the same thing in it and search again.
+- `readsDocuments` has its own endpoint, `PATCH /api/providers/[id]`. `ProviderInput` does not have it, so saving an old edit form can't turn it on.
+- The server alone decides who gets the document tools. A provider without permission gets no tools and no results of earlier calls. It does get the text of earlier replies in the chat.
 - Each open chat in the browser owns its stream. Showing another chat never stops a reply. Stop, delete, and closing or reloading the page do.
-- The provider layer emits `StreamEvent` and nothing else. UI code never sees provider JSON.
+- The provider layer emits `ProviderEvent` and the chat run turns it into `StreamEvent`. UI code never sees provider JSON.
 
 ## Architecture
 
 ```text
 Browser
-  SvelteKit UI. Sidebar, chat view, composer, model picker, provider settings.
+  SvelteKit UI. Sidebar, chat view, composer, model picker, settings for providers and documents.
   Sends fetch requests. Renders server-sent events as tokens arrive.
   Renders markdown, code, and LaTeX from message text.
         |
@@ -159,10 +203,11 @@ Browser
         v
 SvelteKit server (adapter-node, Docker)
   API routes. Parse request bodies with Zod.
-  Chat run service. Owns the run state machine.
+  Chat run service. Owns the run state machine and the tool loop.
+  Tools. Search and read the documents.
   Provider registry. Reads enabled providers from SQLite and reloads after edits.
   Provider secret store. Encrypts keys at rest with the env secret.
-  Drizzle and SQLite. Providers, conversations, and messages.
+  Drizzle and SQLite. Providers, conversations, messages, and the text of documents.
         |
         | Provider HTTP and server-sent events
         v
@@ -176,12 +221,14 @@ Security rules.
 - Provider base URLs come from the database, written only through the settings API. The chat client never supplies a URL. This closes the server-side request forgery hole for chat requests. The settings API validates the URL shape but cannot stop you from adding a hostile provider yourself. You are the only user.
 - API keys stay on the server, encrypted at rest. The client receives model names only. A database backup contains encrypted keys, never plain keys.
 - Markdown output is sanitized before it reaches the DOM. The `marked` extension renders math with KaTeX during parsing. DOMPurify runs on the result. KaTeX output uses spans and classes only, so sanitization keeps it.
+- Documents are untrusted. A document can contain instructions that a model follows. Tools only read, so the worst case is a wrong or misleading reply. The content security policy in `svelte.config.js` keeps a reply from loading an image or style from another server, because its address could carry text of the documents. A link still can, but only if you click it.
 
 ## What v1 does not include
 
 - Auth, registration, roles, and multi-user data.
-- RAG, document upload, embeddings, and web search.
-- Tool calling, function calling, and agent loops.
+- Embeddings and web search.
+- Tools that change something, and tools from MCP servers.
+- Text recognition for scans, page numbers in quotes, and documents that belong to one chat.
 - Image generation and image input.
 - Edit message, regenerate, branch, and fork.
 - Conversation search, folders, tags, and export.
