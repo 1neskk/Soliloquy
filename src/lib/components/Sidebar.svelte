@@ -137,19 +137,17 @@
 
 	.drawer {
 		position: fixed;
-		top: 0;
-		left: 0;
-		bottom: 0;
+		top: calc(12px + env(safe-area-inset-top, 0px));
+		left: calc(12px + env(safe-area-inset-left, 0px));
+		bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 		z-index: 40;
-		width: min(300px, 85vw);
-		padding: calc(16px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
-		padding-left: calc(12px + env(safe-area-inset-left, 0px));
-		border-radius: 0 16px 16px 0;
-		border-left: 0;
+		width: min(312px, 85vw);
+		padding: 14px;
+		border-radius: 28px;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		transform: translateX(-105%);
+		transform: translateX(calc(-100% - 48px));
 		transition: transform 180ms ease-out;
 	}
 
@@ -161,9 +159,10 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		height: 40px;
-		padding: 0 14px;
-		border-radius: 10px;
+		flex: none;
+		height: 44px;
+		padding: 0 16px;
+		border-radius: 14px;
 		background: var(--invert-bg);
 		color: var(--invert-fg);
 		font-weight: 500;
@@ -194,7 +193,7 @@
 		display: flex;
 		align-items: center;
 		flex: none;
-		border-radius: 10px;
+		border-radius: 14px;
 		transition: background 150ms ease;
 	}
 
@@ -243,7 +242,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 10px 12px;
-		border-radius: 10px;
+		border-radius: 14px;
 		font-size: 14px;
 		font-weight: 500;
 		width: 100%;
