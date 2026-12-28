@@ -12,6 +12,7 @@ import {
 import { closeDatabase, createDatabase, type AppDatabase } from "../../src/lib/server/db/client";
 import { createRepositories, type Repositories } from "../../src/lib/server/db/repositories";
 import type { ChatProvider, ChatRequest } from "../../src/lib/server/providers/types";
+import { PLATFORM_PROMPT } from "../../src/lib/server/chat/platform-prompt";
 import { runChat, UnknownProviderError, type ProviderRegistry } from "../../src/lib/server/chat/run";
 
 let dir: string;
@@ -257,8 +258,23 @@ describe("runChat", () => {
 			{ role: "assistant", content: "first answer" },
 			{ role: "user", content: "second question" }
 		]);
-		expect(captured.request?.systemPrompt).toBe("be brief");
+		expect(captured.request?.systemPrompt).toBe(`${PLATFORM_PROMPT}\n\nbe brief`);
 		expect(captured.request?.modelId).toBe("model-a");
+	});
+
+	it("sends the platform prompt alone when the conversation has no system prompt", async () => {
+		const captured: { request?: ChatRequest } = {};
+		await collect(
+			runChat({
+				repositories: repos,
+				registry: registryFor(scriptedProvider([{ type: "done" }], captured)),
+				conversation: makeConversation(),
+				content: "hi",
+				model,
+				signal: new AbortController().signal
+			})
+		);
+		expect(captured.request?.systemPrompt).toBe(PLATFORM_PROMPT);
 	});
 
 	it("writes no rows for an unknown provider", () => {

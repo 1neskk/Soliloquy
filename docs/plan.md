@@ -125,6 +125,7 @@ Rules that follow from the shapes.
 - The client sends a `ModelRef`, never a free model string. The server resolves it against the enabled providers in the database and rejects unknown, disabled, or deleted providers.
 - The stored provider row holds an encrypted key. The server decrypts it only when it calls the provider. No API response contains a key or a masked key value.
 - The server stores the system prompt on the conversation. It does not store a system message row.
+- Every request starts with the platform prompt in `src/lib/server/chat/platform-prompt.ts`, which tells the model what the UI can render. The conversation's system prompt follows it. The platform prompt is not stored, so an edit applies to old conversations too.
 - A message has text only in v1. No attachments, no tool calls, no images. Math source stays in the message text. The UI renders it. The database never stores rendered HTML.
 - The provider layer emits `StreamEvent` and nothing else. UI code never sees provider JSON.
 
