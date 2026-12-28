@@ -87,7 +87,8 @@ export class ChatSession {
 				model,
 				status: "complete",
 				createdAt: now,
-				stats: null
+				stats: null,
+				toolCalls: []
 			});
 		}
 		this.messages.push({
@@ -98,7 +99,8 @@ export class ChatSession {
 			model,
 			status: "streaming",
 			createdAt: now,
-			stats: null
+			stats: null,
+			toolCalls: []
 		});
 		// Access through the $state proxy so mutations stay reactive.
 		const placeholder = this.messages[this.messages.length - 1];

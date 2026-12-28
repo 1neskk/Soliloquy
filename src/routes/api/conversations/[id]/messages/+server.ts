@@ -68,6 +68,7 @@ export async function POST({
 			conversation,
 			content: parsed.content,
 			model,
+			tools: [],
 			signal: controller.signal
 		});
 	} catch (error) {

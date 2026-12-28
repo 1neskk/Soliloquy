@@ -1,7 +1,9 @@
-import type { ModelInfo, StreamEvent } from "../../domain/types";
+import { randomUUID } from "node:crypto";
+import type { ModelInfo, ToolRequest } from "../../domain/types";
 import { startMeter } from "./meter";
 import { parseModels } from "./models";
-import type { ChatProvider, ChatRequest, ProviderConfig } from "./types";
+import type { ChatMessage, ChatProvider, ChatRequest, ProviderConfig, ProviderEvent } from "./types";
+import { failedRequest, parseArguments } from "./wire";
 
 interface Usage {
 	input_tokens?: number;
@@ -33,6 +35,48 @@ function contextTokens(usage: Usage): number | null {
 	);
 }
 
+/** A content block as the server sent it. */
+type Block = Record<string, unknown>;
+
+/** The API refuses text blocks without visible text. */
+function isBlank(block: Block): boolean {
+	return block.type === "text" && (typeof block.text !== "string" || block.text.trim() === "");
+}
+
+/** Which delta grows which field of the open block. */
+const GROWING_FIELDS: Record<string, string> = {
+	text_delta: "text",
+	thinking_delta: "thinking",
+	signature_delta: "signature"
+};
+
+function toWire(message: ChatMessage): { role: string; content: unknown }[] {
+	if (message.role === "user" || !message.calls) {
+		return [{ role: message.role, content: message.content }];
+	}
+	const blocks = (message.echo as Block[] | undefined) ?? [
+		{ type: "text", text: message.content },
+		...message.calls.map((call) => ({
+			type: "tool_use",
+			id: call.id,
+			name: call.name,
+			input: parseArguments(call.arguments) ?? {}
+		}))
+	];
+	return [
+		{ role: "assistant", content: blocks.filter((block) => !isBlank(block)) },
+		{
+			role: "user",
+			content: message.calls.map((call) => ({
+				type: "tool_result",
+				tool_use_id: call.id,
+				content: call.result.text,
+				...(call.result.ok ? {} : { is_error: true })
+			}))
+		}
+	];
+}
+
 export function createAnthropicProvider(
 	config: ProviderConfig,
 	fetchFn: typeof fetch = fetch
@@ -58,7 +102,7 @@ export function createAnthropicProvider(
 			return parseModels(await response.text());
 		},
 
-		async *streamChat(request: ChatRequest): AsyncIterable<StreamEvent> {
+		async *streamChat(request: ChatRequest): AsyncIterable<ProviderEvent> {
 			const meter = startMeter();
 			let response: Response;
 			try {
@@ -69,7 +113,16 @@ export function createAnthropicProvider(
 						model: request.modelId,
 						stream: true,
 						...(request.systemPrompt ? { system: request.systemPrompt } : {}),
-						messages: request.messages.filter((message) => message.role !== "system")
+						...(request.tools?.length
+							? {
+									tools: request.tools.map(({ name, description, inputSchema }) => ({
+										name,
+										description,
+										input_schema: inputSchema
+									}))
+								}
+							: {}),
+						messages: request.messages.flatMap(toWire)
 					}),
 					signal: request.signal
 				});
@@ -85,11 +138,7 @@ export function createAnthropicProvider(
 			}
 
 			if (!response.ok) {
-				const body = await response.text().catch(() => "");
-				yield {
-					type: "error",
-					message: `Provider request failed with status ${response.status}: ${body.slice(0, 200)}`
-				};
+				yield await failedRequest(response);
 				return;
 			}
 			if (!response.body) {
@@ -103,8 +152,22 @@ export function createAnthropicProvider(
 			let stopped = false;
 			let currentEvent = "";
 			let usage: Usage = {};
+			const blocks: Block[] = [];
+			const calls: { block: Block; json: string }[] = [];
 
-			const handleLine = function* (line: string): Generator<StreamEvent, boolean> {
+			const requestedCalls = function* (): Generator<ProviderEvent> {
+				if (calls.length === 0) return;
+				const requests: ToolRequest[] = [];
+				for (const { block, json } of calls) {
+					// Some servers send the whole input at the start and stream nothing.
+					const args = json || JSON.stringify(block.input ?? {});
+					block.input = parseArguments(args) ?? {};
+					requests.push({ id: String(block.id), name: String(block.name), arguments: args });
+				}
+				yield { type: "tool_calls", calls: requests, echo: blocks };
+			};
+
+			const handleLine = function* (line: string): Generator<ProviderEvent, boolean> {
 				const trimmed = line.replace(/\r$/, "");
 				if (trimmed.startsWith("event:")) {
 					currentEvent = trimmed.slice(6).trim();
@@ -145,6 +208,12 @@ export function createAnthropicProvider(
 				if (type === "content_block_start") {
 					// A thinking block opens before its text, so this is the first sign of output.
 					meter.output();
+					const block = { ...(record.content_block as Block | undefined) };
+					blocks.push(block);
+					if (block.type === "tool_use") {
+						block.id ||= randomUUID();
+						calls.push({ block, json: "" });
+					}
 					return false;
 				}
 				if (type === "content_block_delta") {
@@ -152,6 +221,12 @@ export function createAnthropicProvider(
 					if (delta?.type === "text_delta" && typeof delta.text === "string" && delta.text !== "") {
 						yield { type: "token", text: delta.text };
 					}
+					// Blocks come one after the other, so a delta belongs to the last one.
+					const block = blocks.at(-1);
+					const field = GROWING_FIELDS[String(delta?.type)];
+					if (block && field) block[field] = `${block[field] ?? ""}${delta?.[field] ?? ""}`;
+					const call = calls.at(-1);
+					if (call && delta?.type === "input_json_delta") call.json += `${delta.partial_json ?? ""}`;
 					return false;
 				}
 				if (type === "message_delta") {
@@ -161,6 +236,7 @@ export function createAnthropicProvider(
 					return false;
 				}
 				if (type === "message_stop") {
+					yield* requestedCalls();
 					yield {
 						type: "done",
 						stats: meter.read({
@@ -173,7 +249,7 @@ export function createAnthropicProvider(
 				return false;
 			};
 
-			const processBuffer = function* (final: boolean): Generator<StreamEvent, boolean> {
+			const processBuffer = function* (final: boolean): Generator<ProviderEvent, boolean> {
 				while (!stopped) {
 					const newline = buffer.indexOf("\n");
 					if (newline === -1) {
@@ -212,6 +288,8 @@ export function createAnthropicProvider(
 					buffer += decoder.decode();
 					yield* processBuffer(true);
 				}
+				// Some servers close the stream without an end marker.
+				if (!stopped && !request.signal?.aborted) yield* requestedCalls();
 			} catch (error) {
 				if (request.signal?.aborted) {
 					return;

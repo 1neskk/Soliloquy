@@ -59,13 +59,35 @@ export type Role = "user" | "assistant" | "system";
 
 export type MessageStatus = "complete" | "streaming" | "aborted" | "error";
 
-/** What a finished reply cost. Null fields are figures the provider did not report. */
+/**
+ * What a finished reply cost. Null fields are figures the provider did not report. A reply with
+ * tool calls takes several requests. The first two figures describe the last one.
+ */
 export interface ReplyStats {
 	/** Prompt and reply, thinking included. This is what the chat fills in the KV cache. */
 	contextTokens: number | null;
 	tokensPerSecond: number | null;
-	/** From the request to the last token. */
+	/** From the first request to the last token, tools included. */
 	durationMs: number;
+}
+
+export interface ToolRequest {
+	id: string;
+	name: string;
+	/** JSON, as the model wrote it. */
+	arguments: string;
+}
+
+export interface ToolResult {
+	ok: boolean;
+	text: string;
+}
+
+export interface ToolCall extends ToolRequest {
+	/** Offset in the message content where the call happened. */
+	at: number;
+	/** Null while it runs, and for good when the reply stopped first. */
+	result: ToolResult | null;
 }
 
 export interface Message {
@@ -78,6 +100,8 @@ export interface Message {
 	createdAt: string;
 	/** Null for user messages, unfinished replies, and replies stored before stats existed. */
 	stats: ReplyStats | null;
+	/** In the order they happened. Empty for user messages. */
+	toolCalls: ToolCall[];
 }
 
 export interface Conversation {
@@ -91,6 +115,8 @@ export interface Conversation {
 
 export type StreamEvent =
 	| { type: "token"; text: string }
+	| { type: "tool_call"; call: ToolCall }
+	| { type: "tool_result"; id: string; result: ToolResult }
 	| { type: "done"; stats: ReplyStats }
 	| { type: "error"; message: string };
 

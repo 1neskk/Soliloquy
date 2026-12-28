@@ -5,11 +5,15 @@ import type {
 	ProviderId,
 	ReplyStats,
 	RunState,
-	StreamEvent
+	StreamEvent,
+	ToolCall,
+	ToolResult
 } from "../../domain/types";
 import type { Repositories } from "../db/repositories";
-import type { ChatProvider } from "../providers/types";
+import type { AnsweredCall, ChatProvider, ProviderEvent } from "../providers/types";
+import { toChatMessages } from "./history";
 import { PLATFORM_PROMPT } from "./platform-prompt";
+import { runTool, type Tool } from "./tools";
 
 /** The part of the provider registry a run needs. The real registry satisfies this. */
 export interface ProviderRegistry {
@@ -29,13 +33,33 @@ export interface RunChatInput {
 	conversation: Conversation;
 	content: string;
 	model: ModelRef;
+	/** What the model may call. The same set serves every request of the run. */
+	tools: Tool[];
 	signal: AbortSignal;
+}
+
+/** How many times a model can ask for calls in one reply. The calls of the last time do not run. */
+const MAX_TOOL_ROUNDS = 8;
+const LIMIT_REACHED: ToolResult = {
+	ok: false,
+	text: "Tool limit reached. Answer now with what you have."
+};
+
+/** Rejects when the user stops the reply, so a slow tool cannot keep it open. */
+function stopped(signal: AbortSignal): Promise<never> {
+	return new Promise((_, reject) => {
+		if (signal.aborted) reject(signal.reason);
+		else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+	});
 }
 
 /**
  * Run one chat turn. Provider lookup happens eagerly, before any row is
  * written, so a missing provider throws UnknownProviderError synchronously
  * and the caller can answer 400/404 without starting a stream.
+ *
+ * A model that calls tools gets the results in a further request, until it
+ * answers without a call. All of it is one reply and one assistant row.
  *
  * The returned iterable follows the RunState machine: idle, then streaming
  * against a fresh assistant placeholder, then exactly one terminal state.
@@ -55,6 +79,7 @@ async function* streamRun(
 	provider: ChatProvider
 ): AsyncIterable<StreamEvent> {
 	const { repositories, conversation, content, model, signal } = input;
+	let tools = input.tools;
 	let state: RunState = { phase: "idle" };
 
 	repositories.messages.append(conversation.id, {
@@ -75,16 +100,14 @@ async function* streamRun(
 	// user row just appended. The placeholder is not history yet, and
 	// system rows never go to the provider: the platform prompt and the
 	// conversation's systemPrompt travel on ChatRequest.systemPrompt.
-	const history = repositories
-		.messages.listByConversation(conversation.id)
-		.filter(
-			(message) =>
-				message.id !== placeholder.id &&
-				(message.role === "user" || message.role === "assistant")
-		)
-		.map((message) => ({ role: message.role, content: message.content }));
+	const history = repositories.messages
+		.listByConversation(conversation.id)
+		.filter((message) => message.id !== placeholder.id);
+	let messages = toChatMessages(history, tools.length > 0);
+	const systemPrompt = [PLATFORM_PROMPT, conversation.systemPrompt].filter(Boolean).join("\n\n");
 
 	let accumulated = "";
+	const toolCalls: ToolCall[] = [];
 	const finalize = (
 		status: MessageStatus,
 		terminal: RunState,
@@ -98,31 +121,79 @@ async function* streamRun(
 		repositories.messages.update(placeholder.id, {
 			content: accumulated,
 			status,
-			stats
+			stats,
+			toolCalls
 		});
 		repositories.conversations.touch(conversation.id);
 	};
 
+	const startedAt = performance.now();
 	try {
-		for await (const event of provider.streamChat({
-			modelId: model.modelId,
-			messages: history,
-			systemPrompt: [PLATFORM_PROMPT, conversation.systemPrompt].filter(Boolean).join("\n\n"),
-			signal
-		})) {
-			if (event.type === "token") {
-				accumulated += event.text;
-				yield event;
-				continue;
+		rounds: for (let round = 1, requestedAt = startedAt; ; round += 1, requestedAt = performance.now()) {
+			let text = "";
+			let requested: Extract<ProviderEvent, { type: "tool_calls" }> | null = null;
+
+			for await (const event of provider.streamChat({
+				modelId: model.modelId,
+				messages,
+				systemPrompt,
+				...(tools.length > 0 ? { tools } : {}),
+				signal
+			})) {
+				if (event.type === "token") {
+					// The text of two requests is one message, so the second starts a new paragraph.
+					const separator =
+						text === "" && accumulated !== "" && !accumulated.endsWith("\n") ? "\n\n" : "";
+					text += event.text;
+					accumulated += separator + event.text;
+					yield { type: "token", text: separator + event.text };
+				} else if (event.type === "tool_calls") {
+					requested = event;
+				} else if (event.type === "done") {
+					if (requested) break;
+					const stats = {
+						...event.stats,
+						durationMs: requestedAt - startedAt + event.stats.durationMs
+					};
+					finalize("complete", { phase: "done" }, stats);
+					yield { type: "done", stats };
+					return;
+				} else if (event.rejected && round === 1 && tools.length > 0) {
+					// Many models cannot use tools. The chat still works without them.
+					tools = [];
+					messages = toChatMessages(history, false);
+					continue rounds;
+				} else {
+					finalize("error", { phase: "error", message: event.message });
+					yield { type: "error", message: event.message };
+					return;
+				}
 			}
-			if (event.type === "done") {
-				finalize("complete", { phase: "done" }, event.stats);
-				yield event;
-				return;
+
+			// A silent end. The finally block decides what it means.
+			if (!requested || signal.aborted) return;
+			if (round > MAX_TOOL_ROUNDS) throw new Error("The model kept calling tools and gave no answer");
+
+			const calls = requested.calls.map(
+				(call): ToolCall => ({ ...call, at: accumulated.length, result: null })
+			);
+			toolCalls.push(...calls);
+			for (const call of calls) yield { type: "tool_call", call: { ...call } };
+
+			const answered: AnsweredCall[] = [];
+			for (const call of calls) {
+				const result =
+					round === MAX_TOOL_ROUNDS
+						? LIMIT_REACHED
+						: await Promise.race([runTool(tools, call), stopped(signal)]);
+				call.result = result;
+				answered.push({ id: call.id, name: call.name, arguments: call.arguments, result });
+				yield { type: "tool_result", id: call.id, result };
 			}
-			finalize("error", { phase: "error", message: event.message });
-			yield event;
-			return;
+			messages = [
+				...messages,
+				{ role: "assistant", content: text, calls: answered, echo: requested.echo }
+			];
 		}
 	} catch (error) {
 		if (signal.aborted) {

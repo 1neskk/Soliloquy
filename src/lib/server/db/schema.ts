@@ -1,5 +1,5 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import type { ReplyStats } from "../../domain/types";
+import type { ReplyStats, ToolCall } from "../../domain/types";
 
 export const providers = sqliteTable("providers", {
 	id: text("id").primaryKey(),
@@ -33,6 +33,7 @@ export const messages = sqliteTable("messages", {
 	status: text("status").notNull(),
 	createdAt: text("created_at").notNull(),
 	stats: text("stats", { mode: "json" }).$type<ReplyStats>(),
+	toolCalls: text("tool_calls", { mode: "json" }).$type<ToolCall[]>(),
 	seq: integer("seq").primaryKey({ autoIncrement: true })
 });
 

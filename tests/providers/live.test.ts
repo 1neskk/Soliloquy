@@ -5,10 +5,10 @@ import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StreamEvent } from "../../src/lib/domain/types";
 import { closeDatabase, createDatabase, type AppDatabase } from "../../src/lib/server/db/client";
 import { createRepositories } from "../../src/lib/server/db/repositories";
 import { createProviderRegistry } from "../../src/lib/server/providers/registry";
+import type { ProviderEvent } from "../../src/lib/server/providers/types";
 
 let dir: string;
 let db: AppDatabase;
@@ -89,7 +89,7 @@ describe("provider registry against a live mock server", () => {
 			{ id: "mock-model-2", contextLength: null }
 		]);
 
-		const events: StreamEvent[] = [];
+		const events: ProviderEvent[] = [];
 		for await (const event of resolved?.streamChat({
 			modelId: "mock-model",
 			messages: [{ role: "user", content: "Say hello" }]
