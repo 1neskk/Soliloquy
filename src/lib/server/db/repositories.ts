@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, lte, sql } from "drizzle-orm";
 import type {
 	Conversation,
 	ConversationId,
@@ -21,11 +21,13 @@ import {
 } from "../../domain/types";
 import { decryptKey, encryptKey } from "../crypto";
 import type { AppDatabase } from "./client";
-import { conversations, messages, providers } from "./schema";
+import { conversations, messages, providers, suggestions } from "./schema";
 
 type ProviderRow = typeof providers.$inferSelect;
 type ConversationRow = typeof conversations.$inferSelect;
 type MessageRow = typeof messages.$inferSelect;
+
+const SUGGESTIONS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface CreateConversationInput {
 	title: string;
@@ -289,6 +291,7 @@ export function createRepositories(db: AppDatabase) {
 			delete(id: ConversationId): boolean {
 				return db.transaction((tx) => {
 					tx.delete(messages).where(eq(messages.conversationId, id)).run();
+					tx.delete(suggestions).run();
 					const result = tx.delete(conversations).where(eq(conversations.id, id)).run();
 					return result.changes > 0;
 				});
@@ -338,6 +341,44 @@ export function createRepositories(db: AppDatabase) {
 				db.update(messages)
 					.set({ content: input.content, status: input.status })
 					.where(eq(messages.id, id))
+					.run();
+			}
+		},
+
+		suggestions: {
+			list(): string[] {
+				return db.select().from(suggestions).get()?.prompts ?? [];
+			},
+
+			/**
+			 * Starts an attempt to replace the set, at most once in 24 hours unless a
+			 * chat is deleted. Returns the claim that save() needs, or null when it is
+			 * too early.
+			 */
+			claim(): string | null {
+				const now = Date.now();
+				const attemptedAt = new Date(now).toISOString();
+				const row = db
+					.insert(suggestions)
+					.values({ id: 1, prompts: [], attemptedAt })
+					.onConflictDoUpdate({
+						target: suggestions.id,
+						set: { attemptedAt },
+						setWhere: lte(
+							suggestions.attemptedAt,
+							new Date(now - SUGGESTIONS_MAX_AGE_MS).toISOString()
+						)
+					})
+					.returning()
+					.get();
+				return row?.attemptedAt ?? null;
+			},
+
+			/** Drops the prompts when a delete or a newer attempt has ended the claim. */
+			save(claim: string, prompts: string[]): void {
+				db.update(suggestions)
+					.set({ prompts })
+					.where(eq(suggestions.attemptedAt, claim))
 					.run();
 			}
 		}
