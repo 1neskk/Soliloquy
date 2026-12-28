@@ -40,7 +40,6 @@
 	}
 
 	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
-
 	/** The last move inside the window. */
 	let pointer: PointerEvent | undefined;
 
@@ -268,30 +267,29 @@
 	<header class="header">
 		<!-- A sibling of the controls, because glass inside glass looks flat and the model menu is glass. -->
 		<div class="bar glass"></div>
-		<button
-			bind:this={menuBtnEl}
-			class="tool"
-			aria-label="Open conversation history"
-			onpointerenter={peekDrawer}
-			onpointerleave={leaveDrawer}
-			onclick={() => (drawer = "open")}
-		>
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-		</button>
-		<ModelPicker
-			groups={modelGroups}
-			selected={selectedModel}
-			onSelect={(model) => (selectedModel = model)}
-		/>
-		<div class="tools">
-			<button class="tool" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
-				{#if isDark}
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-				{:else}
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
-				{/if}
+		<div class="tools flow">
+			<button
+				bind:this={menuBtnEl}
+				class="tool drop"
+				aria-label="Open conversation history"
+				onpointerenter={peekDrawer}
+				onpointerleave={leaveDrawer}
+				onclick={() => (drawer = "open")}
+			>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
 			</button>
-			<a class="tool" href={resolve("/settings")} aria-label="Settings">
+			<ModelPicker
+				groups={modelGroups}
+				selected={selectedModel}
+				onSelect={(model) => (selectedModel = model)}
+			/>
+		</div>
+		<div class="tools flow">
+			<button class="tool drop swap" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
+				<svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+				<svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+			</button>
+			<a class="tool drop" href={resolve("/settings")} aria-label="Settings">
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg>
 			</a>
 		</div>
@@ -303,10 +301,14 @@
 				<p class="no-models">No providers available. Add one in Settings.</p>
 			{:else if isEmpty}
 				<div class="empty">
-					<h1>What can I help with?</h1>
+					<h1 class="condense">What can I help with?</h1>
 					<div class="suggestions">
-						{#each suggestions as suggestion (suggestion)}
-							<button class="suggestion glass" onclick={() => handleSuggestion(suggestion)}>
+						{#each suggestions as suggestion, index (suggestion)}
+							<button
+								class="suggestion glass condense"
+								style:--i={index + 1}
+								onclick={() => handleSuggestion(suggestion)}
+							>
 								{suggestion}
 							</button>
 						{/each}
@@ -383,6 +385,7 @@
 		inset-inline: 12px;
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 4px;
 		height: 52px;
 		padding: 0 6px;
@@ -405,20 +408,27 @@
 	}
 
 	.tool {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+		--give: 0.86;
+
+		display: grid;
+		place-content: center;
 		flex: none;
 		width: 40px;
 		height: 40px;
 		border-radius: 999px;
 		color: inherit;
 		text-decoration: none;
-		transition: background 150ms ease;
 	}
 
-	.tool:hover {
-		background: var(--surface-2);
+	/* The sun sets as the moon rises. CSS picks the icon, so the first paint has the right one. */
+	.sun,
+	.moon {
+		--shown: var(--dark);
+		--turn: -90deg;
+	}
+
+	.moon {
+		--shown: calc(1 - var(--dark));
 	}
 
 	.tool svg {
@@ -429,7 +439,7 @@
 	.tools {
 		display: flex;
 		gap: 4px;
-		margin-left: auto;
+		min-width: 0;
 	}
 
 	.column {

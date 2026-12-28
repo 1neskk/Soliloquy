@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ProviderSummary, ProviderTestResult } from "$lib/domain/types";
+	import { linger } from "$lib/linger";
 
 	interface Props {
 		providers: ProviderSummary[];
@@ -65,8 +66,8 @@
 </script>
 
 <div class="list">
-	{#each providers as provider (provider.id)}
-		<article class="card">
+	{#each providers as provider, index (provider.id)}
+		<article class="card condense" style:--i={index + 1} out:linger>
 			<div class="head">
 				<h2>{provider.name}</h2>
 				<label class="toggle">
@@ -88,13 +89,13 @@
 			{#if isPending(provider.id)}
 				<p class="result">Testing…</p>
 			{:else if modelsFor(provider.id)}
-				<ul class="result models">
+				<ul class="result models condense">
 					{#each modelsFor(provider.id) ?? [] as modelId (modelId)}
 						<li>{modelId}</li>
 					{/each}
 				</ul>
 			{:else if messageFor(provider.id)}
-				<p class="result">{messageFor(provider.id)}</p>
+				<p class="result condense">{messageFor(provider.id)}</p>
 			{/if}
 		</article>
 	{/each}
@@ -116,6 +117,27 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		/* Lets heights animate from and to auto. A flex item also needs min-height to get smaller than its content. */
+		interpolate-size: allow-keywords;
+		min-height: 0;
+		transition:
+			height var(--settle),
+			margin var(--settle),
+			padding var(--settle),
+			opacity 160ms ease-out,
+			scale var(--settle),
+			filter 160ms ease-out;
+	}
+
+	/* A deleted provider evaporates and the cards below move up. The margin takes back the gap. */
+	.card:global([inert]) {
+		height: 0;
+		margin-bottom: -12px;
+		padding-block: 0;
+		overflow: clip;
+		opacity: 0;
+		scale: 0.95;
+		filter: blur(8px);
 	}
 
 	.head {
@@ -168,10 +190,18 @@
 		font-weight: 500;
 	}
 
+	/* A result opens the card. It starts as tall as the line it replaces. */
 	.result {
+		min-height: 0;
 		margin-top: 8px;
+		overflow: clip;
 		font-size: 13px;
 		color: var(--text-2);
+		transition: height var(--settle);
+
+		@starting-style {
+			height: 1lh;
+		}
 	}
 
 	.result.models {

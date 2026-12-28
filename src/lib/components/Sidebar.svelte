@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { tick } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { resolve } from "$app/paths";
 	import { running } from "$lib/chat/session.svelte";
 	import type { DrawerMode } from "$lib/chat/types";
+	import { linger } from "$lib/linger";
 	import RenameForm from "$lib/components/RenameForm.svelte";
 	import type { Conversation, ConversationId } from "$lib/domain/types";
 
@@ -44,6 +45,8 @@
 
 	let drawerEl: HTMLElement | undefined = $state();
 	let renamingId: ConversationId | null = $state(null);
+	/** See .rehearsal in app.css. */
+	let rehearsing = $state(false);
 
 	function relativeTime(iso: string): string {
 		const date = new Date(iso);
@@ -100,8 +103,19 @@
 		if (await onDelete(conversation)) focusFirst();
 	}
 
+	onMount(() => {
+		// Late enough for the page to have settled and the list to be there.
+		const start = setTimeout(() => (rehearsing = mode === "closed"), 1500);
+		const end = setTimeout(() => (rehearsing = false), 2100);
+		return () => {
+			clearTimeout(start);
+			clearTimeout(end);
+		};
+	});
+
 	$effect(() => {
 		if (mode === "closed") renamingId = null;
+		else rehearsing = false;
 		if (mode === "open" && !drawerEl?.contains(document.activeElement)) focusFirst();
 	});
 </script>
@@ -116,7 +130,7 @@
 
 <div
 	bind:this={drawerEl}
-	class="drawer glass {mode === 'closed' ? '' : 'open'}"
+	class={["drawer glass pour", { rehearsal: rehearsing }]}
 	role="dialog"
 	tabindex="-1"
 	aria-modal={mode === "open"}
@@ -126,16 +140,17 @@
 	onpointerenter={onPointerEnter}
 	onpointerleave={onPointerLeave}
 >
+	<div class="gap"></div>
 	<button class="new-chat" onclick={onNewChat}>
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
 		New chat
 	</button>
 	{#if error}
-		<p class="error" role="alert">{error}</p>
+		<p class="error condense" role="alert">{error}</p>
 	{/if}
-	<nav class="conv-list" aria-label="Conversations">
+	<nav class="conv-list flow" aria-label="Conversations">
 		{#each conversations as conversation (conversation.id)}
-			<div class="conv-row {conversation.id === activeId ? 'active' : ''}">
+			<div class={["conv-row drop", { current: conversation.id === activeId }]} out:linger>
 				{#if renamingId === conversation.id}
 					<RenameForm
 						title={conversation.title}
@@ -174,8 +189,8 @@
 			</div>
 		{/each}
 	</nav>
-	<footer>
-		<a class="settings-link" href={resolve("/settings")}>
+	<footer class="flow">
+		<a class="settings-link drop" href={resolve("/settings")}>
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg>
 			Settings
 		</a>
@@ -190,7 +205,7 @@
 		opacity: 0;
 		pointer-events: none;
 		z-index: 30;
-		transition: opacity 180ms ease;
+		transition: opacity var(--settle);
 	}
 
 	.scrim.show {
@@ -199,6 +214,9 @@
 	}
 
 	.drawer {
+		/* The middle of the menu button. */
+		--from: 26px -34px;
+
 		position: fixed;
 		/* Below the header, so the menu button stays under the pointer that opened it. */
 		top: calc(72px + env(safe-area-inset-top, 0px));
@@ -211,23 +229,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		transform: translateX(calc(-100% - 48px));
-		transition: transform 180ms ease-out;
-	}
-
-	.drawer.open {
-		transform: none;
 	}
 
 	/* Counts the gap around the panel as inside it, so the way there does not close it. */
-	.drawer::after {
-		content: "";
+	.gap {
 		position: absolute;
 		inset: -12px;
 		z-index: -1;
 	}
 
 	.new-chat {
+		--give: 0.975;
+
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -247,6 +260,11 @@
 	}
 
 	.conv-list {
+		--drop-radius: 14px;
+		--drop-give: 0.985;
+		/* No bounce: it would push the end of the list and make it scroll. */
+		--flow: var(--settle);
+
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -265,19 +283,32 @@
 		display: flex;
 		align-items: center;
 		flex: none;
+		height: 61px;
 		border-radius: 14px;
-		transition: background 150ms ease;
+		transition:
+			height var(--settle),
+			margin var(--settle),
+			opacity 160ms ease-out,
+			scale var(--settle),
+			filter 160ms ease-out;
 	}
 
-	.conv-row:hover {
+	.conv-row.current {
 		background: var(--surface-2);
 	}
 
-	.conv-row.active {
-		background: var(--surface-2);
+	/* A deleted chat evaporates and the rows below move up. The margin takes back the gap. */
+	.conv-row:global([inert]) {
+		height: 0;
+		margin-bottom: -2px;
+		opacity: 0;
+		scale: 0.9;
+		filter: blur(8px);
 	}
 
 	.conv-item {
+		--give: 0.985;
+
 		flex: 1;
 		min-width: 0;
 		text-align: left;
@@ -307,12 +338,17 @@
 	}
 
 	.drawer footer {
+		--drop-radius: 14px;
+		--drop-give: 0.975;
+
 		margin-top: auto;
 		border-top: 1px solid var(--hairline);
 		padding-top: 8px;
 	}
 
 	.settings-link {
+		--give: 0.975;
+
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -324,10 +360,6 @@
 		text-align: left;
 		color: inherit;
 		text-decoration: none;
-	}
-
-	.settings-link:hover {
-		background: var(--surface-2);
 	}
 
 	.settings-link svg {

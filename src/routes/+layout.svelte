@@ -1,5 +1,6 @@
 <script>
 	import "../app.css";
+	import PointerLight from "$lib/components/PointerLight.svelte";
 
 	let { children } = $props();
 </script>
@@ -39,5 +40,7 @@
 		</feComponentTransfer>
 	</filter>
 </svg>
+
+<PointerLight />
 
 {@render children()}

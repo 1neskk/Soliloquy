@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { prefersReducedMotion } from "svelte/motion";
+
 	interface Props {
 		streaming: boolean;
 		disabled?: boolean;
@@ -11,12 +13,18 @@
 	let { streaming, disabled = false, prefill = null, onSend, onStop, onPrefillConsumed }: Props = $props();
 
 	let value = $state("");
+	/** The text takes its new height at once. The card follows on a spring. */
+	let height: number | undefined = $state();
+	let formEl: HTMLFormElement | undefined = $state();
+	let waveEl: HTMLElement | undefined = $state();
+	let sendEl: HTMLButtonElement | undefined = $state();
 	let textareaEl: HTMLTextAreaElement | undefined = $state();
 
 	function grow() {
 		if (!textareaEl) return;
 		textareaEl.style.height = "auto";
-		textareaEl.style.height = `${Math.min(textareaEl.scrollHeight, 160)}px`;
+		height = Math.min(textareaEl.scrollHeight, 160);
+		textareaEl.style.height = `${height}px`;
 	}
 
 	$effect(() => {
@@ -33,11 +41,43 @@
 		}
 	});
 
+	/** Sends a ring of light through the glass from a point on the screen. The card swells as it passes. */
+	function ripple(x: number, y: number) {
+		if (!formEl || !waveEl || prefersReducedMotion.current) return;
+		const box = formEl.getBoundingClientRect();
+		waveEl.style.setProperty("--x", `${x - box.left}px`);
+		waveEl.style.setProperty("--y", `${y - box.top}px`);
+		waveEl.animate({ "--wave": [0, 1] }, { duration: 1200, easing: "cubic-bezier(0.3, 0.45, 0.45, 1)" });
+		formEl.animate(
+			{ scale: ["1", "1.007 1.035", "0.999 0.992", "1"], offset: [0, 0.3, 0.65, 1] },
+			{ duration: 620, easing: "ease-in-out" }
+		);
+	}
+
+	/** Where the pointer is pressed right now. */
+	let press: PointerEvent | null = null;
+	/** The window lost the focus and the field kept it. Coming back is no reason for a wave. */
+	let away = false;
+
+	function onFocus() {
+		if (away) {
+			away = false;
+		} else if (press) {
+			ripple(press.clientX, press.clientY);
+		} else if (textareaEl) {
+			// The keyboard has no point of contact. The text caret is the closest thing.
+			const box = textareaEl.getBoundingClientRect();
+			ripple(box.left, box.top + box.height / 2);
+		}
+	}
+
 	function submit() {
 		const trimmed = value.trim();
 		if (!trimmed || streaming || disabled) return;
 		onSend(trimmed);
 		value = "";
+		const box = sendEl?.getBoundingClientRect();
+		if (box) ripple(box.left + box.width / 2, box.top + box.height / 2);
 	}
 
 	function onKeydown(event: KeyboardEvent) {
@@ -46,30 +86,39 @@
 			submit();
 		}
 	}
-
 </script>
 
+<svelte:window onpointerup={() => (press = null)} onpointercancel={() => (press = null)} />
+
 <form
+	bind:this={formEl}
 	class="composer glass"
+	onpointerdown={(event) => (press = event)}
 	onsubmit={(event) => {
 		event.preventDefault();
 		submit();
 	}}
 >
-	<textarea
-		bind:this={textareaEl}
-		bind:value
-		rows="1"
-		placeholder="Ask anything…"
-		aria-label="Message"
-		disabled={disabled}
-		onkeydown={onKeydown}
-	></textarea>
+	<div bind:this={waveEl} class="wave"></div>
+	<div class="field" style:height={height && `${height}px`}>
+		<textarea
+			bind:this={textareaEl}
+			bind:value
+			rows="1"
+			placeholder="Ask anything…"
+			aria-label="Message"
+			disabled={disabled}
+			onfocus={onFocus}
+			onblur={() => (away = document.activeElement === textareaEl)}
+			onkeydown={onKeydown}
+		></textarea>
+	</div>
 	<div class="row">
 		<span class="hint">Enter to send · Shift+Enter for a new line</span>
 		<button
+			bind:this={sendEl}
 			type="submit"
-			class="send"
+			class="send swap"
 			aria-label={streaming ? "Stop" : "Send message"}
 			disabled={streaming ? false : !value.trim() || disabled}
 			onclick={(event) => {
@@ -79,11 +128,8 @@
 				}
 			}}
 		>
-			{#if streaming}
-				<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-			{:else}
-				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-			{/if}
+			<svg class="arrow" style:--shown={streaming ? 0 : 1} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+			<svg style:--shown={streaming ? 1 : 0} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
 		</button>
 	</div>
 </form>
@@ -95,14 +141,84 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		transition:
+			translate var(--spring-panel),
+			--lit var(--settle);
 	}
 
+	/* Focus is light caught in the glass, not a line around it. It spreads from the point of contact. */
 	.composer:has(textarea:focus-visible) {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
+		--lit: 1;
+		translate: 0 -2px;
+		transition:
+			translate var(--spring-panel),
+			--lit 600ms ease-out;
+	}
+
+	/*
+	 * A ring of light with an echo behind it, faint on the face and bright on the rim. It widens as
+	 * it travels. Only the size of the gradient changes, for the same reason as in .glass::after.
+	 */
+	.wave,
+	.wave::before {
+		--ring: color-mix(in srgb, var(--color) calc((1 - var(--wave)) * 100%), transparent);
+		--echo: color-mix(in srgb, var(--color) calc((1 - var(--wave)) * 35%), transparent);
+
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: radial-gradient(
+			circle calc(var(--wave) * 1000px) at var(--x) var(--y),
+			transparent 25%,
+			var(--echo) 40%,
+			transparent 55%,
+			var(--ring) 92%,
+			transparent
+		);
+		pointer-events: none;
+	}
+
+	.wave {
+		--color: var(--glass-wave);
+
+		z-index: -1;
+	}
+
+	.wave::before {
+		--color: var(--glass-glint);
+		--wave: inherit;
+
+		content: "";
+		padding: 1.5px;
+		mask:
+			linear-gradient(#000 0 0) content-box exclude,
+			linear-gradient(#000 0 0);
+	}
+
+	@property --wave {
+		syntax: "<number>";
+		inherits: false;
+		initial-value: 0;
+	}
+
+	/* Without glass there is no light to catch. */
+	@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+		.composer:has(textarea:focus-visible) {
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+	}
+
+	/* Text sits on the bottom edge, so a new line slides the older ones up. */
+	.field {
+		display: flex;
+		align-items: end;
+		overflow: clip;
+		transition: height var(--settle);
 	}
 
 	textarea {
+		flex: none;
 		width: 100%;
 		resize: none;
 		background: transparent;
@@ -133,15 +249,16 @@
 	}
 
 	.send {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+		--give: 0.86;
+
+		place-content: center;
 		width: 36px;
 		height: 36px;
 		border-radius: 999px;
 		background: var(--invert-bg);
 		color: var(--invert-fg);
 		flex: none;
+		overflow: clip;
 	}
 
 	.send svg {
@@ -149,8 +266,15 @@
 		height: 18px;
 	}
 
+	/* The arrow leaves the way it points. */
+	.send .arrow {
+		translate: 0 calc((1 - var(--shown)) * -24px);
+		scale: 1;
+	}
+
 	.send:disabled {
 		opacity: 0.4;
+		scale: 0.92;
 		cursor: not-allowed;
 	}
 </style>

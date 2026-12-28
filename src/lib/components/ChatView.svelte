@@ -133,10 +133,18 @@
 	}
 
 	.copy-btn {
+		--give: 0.8;
+
 		opacity: 0;
+		scale: 0.7;
 		padding: 4px;
 		border-radius: 6px;
 		color: var(--text-3);
+	}
+
+	.message:hover .copy-btn:not(:active),
+	.copy-btn:focus-visible:not(:active) {
+		scale: 1;
 	}
 
 	.message:hover .copy-btn,

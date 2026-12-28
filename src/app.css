@@ -44,9 +44,70 @@
 	--glass-cast: rgba(0, 0, 0, 0.16);
 	--glass-text: #333333;
 	--glass-lens: url(#liquid);
+	--glass-glint: #ffffff;
+	--glass-bevel: rgba(0, 0, 0, 0.16);
+	--glass-bloom: rgba(0, 0, 0, 0.2);
+	--glass-wave: rgba(255, 255, 255, 0.75);
 	--ambient-filter: invert(1);
 	--ambient-opacity: 0.3;
+	--dark: 0;
 	color-scheme: light;
+
+	/*
+	 * Motion. Each token is a duration and a curve. The curves are samples of a damped spring.
+	 * Panels pass their target by 4%, controls by 16%, and --settle never does.
+	 */
+	--spring-panel: 520ms
+		linear(
+			0, 0.008 1.5%, 0.029 3%, 0.062 4.5%, 0.111 6.3%, 0.213 9.3%, 0.572 18.8%, 0.679 22%, 0.764 25%,
+			0.831 27.8%, 0.89 30.8%, 0.938 33.8%, 0.976 37%, 1.004 40.3%, 1.022 43.5%, 1.038 51.2%, 1.035 58%,
+			1.006 81.5%, 1
+		);
+	--spring-control: 480ms
+		linear(
+			0, 0.007 1%, 0.035 2.3%, 0.081 3.5%, 0.14 4.8%, 0.287 7.2%, 0.73 14%, 0.843 16%, 0.939 18%, 1.018 20%,
+			1.078 22%, 1.121 24%, 1.148 26%, 1.163 29%, 1.153 32.3%, 1.017 46.3%, 0.992 50.2%, 0.977 54.5%,
+			0.975 61.3%, 1.003 82.3%, 1
+		);
+	--settle: 280ms
+		linear(
+			0, 0.006 1.3%, 0.022 2.5%, 0.082 5.3%, 0.163 8%, 0.46 17.3%, 0.557 20.8%, 0.636 24%, 0.703 27.3%,
+			0.763 30.8%, 0.813 34.3%, 0.855 38%, 0.895 42.5%, 0.927 47.5%, 0.951 53%, 0.969 59.3%, 0.99 74.3%, 1
+		);
+}
+
+/*
+ * Light on a glass panel. PointerLight.svelte sets the first three, the panel sets the others.
+ * None of them inherit, so a change repaints the panel without a style pass over everything inside it.
+ */
+@property --light {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@property --light-x {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --light-y {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --lit {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 0;
+}
+
+@property --pressed {
+	syntax: "<number>";
+	inherits: false;
+	initial-value: 0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -71,8 +132,13 @@
 		--glass-cast: rgba(0, 0, 0, 0.5);
 		--glass-text: #e0e0e0;
 		--glass-lens: invert(1) url(#liquid) invert(1);
+		--glass-glint: #ffffff;
+		--glass-bevel: rgba(255, 255, 255, 0.55);
+		--glass-bloom: rgba(255, 255, 255, 0.16);
+		--glass-wave: rgba(255, 255, 255, 0.2);
 		--ambient-filter: none;
 		--ambient-opacity: 0.8;
+		--dark: 1;
 		color-scheme: dark;
 	}
 }
@@ -98,8 +164,13 @@
 	--glass-cast: rgba(0, 0, 0, 0.5);
 	--glass-text: #e0e0e0;
 	--glass-lens: invert(1) url(#liquid) invert(1);
+	--glass-glint: #ffffff;
+	--glass-bevel: rgba(255, 255, 255, 0.55);
+	--glass-bloom: rgba(255, 255, 255, 0.16);
+	--glass-wave: rgba(255, 255, 255, 0.2);
 	--ambient-filter: none;
 	--ambient-opacity: 0.8;
+	--dark: 1;
 	color-scheme: dark;
 }
 
@@ -168,7 +239,8 @@ svg {
 		inset 0 0 10px var(--glass-sheen),
 		0 1px 2px var(--glass-shade),
 		0 8px 16px -6px var(--glass-shade),
-		0 20px 40px -16px var(--glass-cast);
+		0 20px 40px -16px var(--glass-cast),
+		0 6px 56px -4px color-mix(in srgb, var(--glass-bloom) calc(var(--lit) * 100%), transparent);
 }
 
 /* The specular rim: bright where light enters and leaves, dim between. */
@@ -192,16 +264,36 @@ svg {
 	pointer-events: none;
 }
 
-:is(a, button).glass {
-	transition: transform 150ms ease;
-}
+/*
+ * Light in the bevel. The pointer lights the part of the edge that is near it. --lit spreads that
+ * light until it fills the whole edge and some of it falls around the panel. --pressed lets it onto
+ * the face, around the pointer. The stops of the mask stay fixed and only its size changes, because
+ * the GPU compiles a new program for each new set of stops.
+ */
+.glass::after {
+	--light: inherit;
+	--light-x: inherit;
+	--light-y: inherit;
+	--lit: inherit;
+	--pressed: inherit;
 
-:is(a, button).glass:hover {
-	transform: scale(1.02);
-}
-
-:is(a, button).glass:active {
-	transform: scale(0.97);
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--glass-glint) calc(var(--pressed) * 24%), transparent);
+	box-shadow:
+		inset 0 4px 12px -2px var(--glass-bevel),
+		inset 0 -4px 12px -2px var(--glass-bevel);
+	mask: radial-gradient(
+		circle calc(180px + var(--lit) * 1600px) at var(--light-x) var(--light-y),
+		#000 40%,
+		transparent
+	);
+	/* Never quite zero, so it is drawn and compiled with the page and not at the first touch. */
+	opacity: max(var(--light), var(--lit), 0.005);
+	pointer-events: none;
 }
 
 /* Edge refraction through the filter in +layout.svelte. app.html sets the attribute in Chromium only. */
@@ -223,6 +315,208 @@ svg {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}
+}
+
+/*
+ * Controls give under a press, fast, and spring back when they are let go. The wider a control,
+ * the closer its --give is to 1. Colors are not in the list, because a theme switch is instant.
+ */
+button,
+a {
+	transition:
+		scale var(--spring-control),
+		opacity var(--settle);
+}
+
+:is(a, button):active:not(:disabled) {
+	scale: var(--give, 0.96);
+	transition-duration: 90ms;
+}
+
+:is(a, button).glass {
+	transition:
+		scale var(--spring-control),
+		--pressed 500ms ease-out;
+}
+
+:is(a, button).glass:active {
+	--pressed: 1;
+}
+
+@media (hover: hover) {
+	:is(a, button).glass:hover:not(:active) {
+		scale: 1.02;
+	}
+}
+
+/*
+ * One highlight for a group of controls. It is a droplet that wakes under the pointer and flows
+ * from one .drop to the next. Where the pointer does not decide, .active marks its place.
+ * Controls are children or grandchildren of the group, so a group inside another keeps its own droplet.
+ */
+.flow {
+	position: relative;
+	isolation: isolate;
+	anchor-scope: --drop;
+}
+
+.drop:hover:not([aria-expanded="true"]),
+.flow .active {
+	anchor-name: --drop;
+}
+
+.flow::before {
+	content: "";
+	display: none;
+	position: absolute;
+	z-index: -1;
+	position-anchor: --drop;
+	/* A size, not a right and bottom edge: those would move when the group gets shorter. */
+	top: anchor(top, 0px);
+	left: anchor(left, 0px);
+	width: anchor-size(width, 0px);
+	height: anchor-size(height, 0px);
+	border-radius: var(--drop-radius, 999px);
+	background: var(--surface-2);
+	opacity: 0;
+	scale: 0.8;
+	/* On the way out it stays where it is until it is gone. */
+	transition:
+		top 0s 200ms,
+		left 0s 200ms,
+		width 0s 200ms,
+		height 0s 200ms,
+		scale 200ms ease-out,
+		opacity 200ms ease-out,
+		display 200ms allow-discrete;
+}
+
+.flow:has(
+	> .drop:hover:not([aria-expanded="true"]),
+	> * > .drop:hover:not([aria-expanded="true"]),
+	> * > .active
+)::before {
+	display: block;
+	opacity: 1;
+	scale: 1;
+	transition:
+		top var(--flow, var(--spring-panel)),
+		left var(--flow, var(--spring-panel)),
+		width var(--flow, var(--spring-panel)),
+		height var(--flow, var(--spring-panel)),
+		scale var(--flow, var(--spring-control)),
+		opacity 120ms ease-out;
+
+	@starting-style {
+		opacity: 0;
+		scale: 0.8;
+	}
+}
+
+.flow:has(> .drop:active, > * > .drop:active)::before {
+	scale: var(--drop-give, 0.9);
+}
+
+/* An open control keeps a fill of its own, so the droplet is free to leave. */
+.drop[aria-expanded] {
+	transition:
+		scale var(--spring-control),
+		background-color 200ms ease-out;
+}
+
+.drop[aria-expanded="true"] {
+	background: var(--surface-2);
+}
+
+@supports not (anchor-scope: --drop) {
+	.flow::before {
+		content: none;
+	}
+
+	.drop:hover,
+	.flow .active {
+		background: var(--surface-2);
+	}
+}
+
+/*
+ * A panel that pours out of the control that opened it and back into it. --from is the center of
+ * that control, seen from the corner of the panel. `inert` is the closed state.
+ */
+.pour {
+	transform-origin: var(--from, 0 0);
+	transition:
+		scale var(--spring-panel),
+		opacity 120ms ease-out,
+		filter 260ms ease-out;
+
+	@starting-style {
+		scale: 0.6 0.35;
+		opacity: 0;
+		filter: blur(12px);
+	}
+}
+
+.pour[inert]:not(.rehearsal) {
+	visibility: hidden;
+	scale: 0.6 0.35;
+	opacity: 0;
+	filter: blur(12px);
+	transition:
+		scale var(--settle),
+		opacity 180ms ease-in,
+		filter 180ms ease-in,
+		visibility 0s 280ms;
+}
+
+/*
+ * The GPU compiles an effect the first time it draws it, and the first pour would stall for that.
+ * So a panel that is always on the page pours once in advance, too faint to see. That covers the
+ * others too, as long as they start from the same scale: the lens needs a program for each blur size.
+ */
+.pour.rehearsal[inert] {
+	opacity: 0.005;
+}
+
+/* Something new condenses. Text sharpens out of a blur, glass grows from a drop. --i staggers a group. */
+.condense {
+	animation: condense var(--spring-panel) calc(var(--i, 0) * 50ms) backwards;
+}
+
+.glass.condense {
+	animation-name: bead;
+}
+
+@keyframes condense {
+	from {
+		opacity: 0;
+		scale: 0.9;
+		filter: blur(10px);
+	}
+}
+
+@keyframes bead {
+	from {
+		opacity: 0;
+		scale: var(--bead, 0.7);
+	}
+}
+
+/* Two icons in one place. One turns into the other as --shown goes from 0 to 1. */
+.swap {
+	display: grid;
+}
+
+.swap > * {
+	grid-area: 1 / 1;
+	opacity: var(--shown);
+	scale: calc(0.3 + var(--shown) * 0.7);
+	rotate: calc((1 - var(--shown)) * var(--turn, 0deg));
+	transition:
+		scale var(--spring-control),
+		rotate var(--spring-control),
+		translate var(--settle),
+		opacity 160ms ease-out;
 }
 
 /* Message body: rendered markdown. */
@@ -440,15 +734,17 @@ div.math-raw {
 	display: inline-block;
 	width: 8px;
 	height: 1.1em;
+	border-radius: 999px;
 	background: var(--text-1);
 	vertical-align: text-bottom;
 	margin-left: 2px;
-	animation: blink 1s steps(1) infinite;
+	animation: breathe 700ms ease-in-out infinite alternate;
 }
 
-@keyframes blink {
-	50% {
-		opacity: 0;
+@keyframes breathe {
+	to {
+		opacity: 0.2;
+		scale: 0.8 0.7;
 	}
 }
 
@@ -464,6 +760,8 @@ div.math-raw {
 }
 
 .icon-btn {
+	--give: 0.86;
+
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -472,8 +770,10 @@ div.math-raw {
 	border-radius: 8px;
 	color: var(--text-2);
 	transition:
-		background 150ms ease,
-		color 150ms ease;
+		scale var(--spring-control),
+		opacity var(--settle),
+		color 150ms ease-out,
+		background-color 150ms ease-out;
 }
 
 .icon-btn:hover {
