@@ -11,6 +11,11 @@ import {
 	toModelRef
 } from "$lib/server/chat/schemas";
 
+// One run per conversation at a time. A second run would read the first
+// run's empty streaming placeholder as history and create a second
+// assistant row for the same user message.
+const inFlight = new Set<string>();
+
 const postMessageSchema = z.object({
 	content: z.string().refine((value) => value.trim().length > 0, {
 		message: "content must be a non-empty string"
@@ -41,6 +46,12 @@ export async function POST({
 			{ status: 400 }
 		);
 	}
+	if (inFlight.has(conversation.id)) {
+		return Response.json(
+			{ error: "A run is already in progress for this conversation" },
+			{ status: 409 }
+		);
+	}
 
 	// One controller for the whole run: a client disconnect (request signal
 	// or response-stream cancel) aborts the provider request, and the run
@@ -65,6 +76,15 @@ export async function POST({
 		throw error;
 	}
 
+	inFlight.add(conversation.id);
+	let released = false;
+	const release = () => {
+		if (!released) {
+			released = true;
+			inFlight.delete(conversation.id);
+		}
+	};
+
 	const stream = new ReadableStream<Uint8Array>({
 		async start(streamController) {
 			try {
@@ -83,6 +103,7 @@ export async function POST({
 				// The run service turns provider failures into error events;
 				// a failure here means the stream itself is gone.
 			} finally {
+				release();
 				try {
 					streamController.close();
 				} catch {
@@ -91,6 +112,7 @@ export async function POST({
 			}
 		},
 		cancel() {
+			release();
 			controller.abort();
 		}
 	});

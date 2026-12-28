@@ -237,6 +237,35 @@ describe("POST /api/conversations/[id]/messages", () => {
 		]);
 	});
 
+	it("rejects a second concurrent run with 409 and writes only one assistant row", async () => {
+		const { id } = await makeConversation();
+		const first = await postMessage({
+			request: jsonRequest({ content: "Say hello" }),
+			params: { id }
+		});
+		expect(first.status).toBe(200);
+		const second = await postMessage({
+			request: jsonRequest({ content: "Again" }),
+			params: { id }
+		});
+		expect(second.status).toBe(409);
+		expect(await readSseEvents(first)).toEqual([
+			{ type: "token", text: "Hello" },
+			{ type: "token", text: ", world!" },
+			{
+				type: "done",
+				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+			}
+		]);
+		const messages = createRepositories(db).messages.listByConversation(
+			asConversationId(id)
+		);
+		expect(messages.map((message) => [message.role, message.content, message.status])).toEqual([
+			["user", "Say hello", "complete"],
+			["assistant", "Hello, world!", "complete"]
+		]);
+	});
+
 	it("rejects empty content and an unknown model override", async () => {
 		const { id } = await makeConversation();
 		expect(
