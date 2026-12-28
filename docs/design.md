@@ -14,7 +14,7 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 - Type. Inter for interface and message text. JetBrains Mono for code. Both self hosted.
 - Composer. A floating glass card, centered on the reading column, docked above the bottom edge.
 - Density. Comfortable. A 720px reading column, 16px message text, generous line height.
-- Glassmorphism. Chrome only. The composer, the drawer, menus, and the header pills are glass. The chat column stays a solid canvas.
+- Glassmorphism. Chrome only. The composer, the drawer, menus, and the header are glass. The chat column stays a solid canvas.
 
 ## Decisions, 2026-12-28
 
@@ -23,6 +23,7 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 - Ambient backdrop. Still, gray sheets of light sit behind the app. They give the glass edges to bend on screens with no messages.
 - Refraction in Chromium only. Other browsers get a plain blur. See [Browser support](#browser-support).
 - Code is colored. Syntax highlighting is the one exception to monochrome. The interface stays gray.
+- Full-width header. One glass bar spans the window and replaces the separate header pills.
 
 ## Principles
 
@@ -69,7 +70,8 @@ All secondary text meets WCAG AA on its background in both themes. The light can
 - Radius. Composer, drawer, and settings form 28px. Model menu 24px. Provider cards 20px. Rows, inputs, and buttons inside a panel 14px. Code blocks 12px. Pills full round.
 - Reading column. Max width 720px, centered, 24px side padding on desktop, 16px on mobile.
 - Message rhythm. 28px between messages. Role label sits 6px above its message.
-- Header and composer. 8px from the sides of the 720px column, so they are slightly wider than the text. The header sits 16px from the top edge and the composer 20px from the bottom edge.
+- Header. 52px high, 12px from the top and sides of the window.
+- Composer. 8px from the sides of the 720px column, so it is slightly wider than the text. It sits 20px from the bottom edge.
 - Drawer. 312px wide, 85vw max. It floats 12px from the top, left, and bottom edges.
 
 ### Glass
@@ -112,9 +114,11 @@ The script checks the user agent because `CSS.supports` cannot tell whether a br
 
 ## Layout
 
-### Header controls
+### Header
 
-No header bar. The controls float over the conversation in a row at the top of the column. The menu button (opens the drawer) and the model picker are separate glass pills on the left. The theme toggle and the settings link share one glass capsule on the right. The row itself is transparent and lets clicks through between the controls.
+One floating glass bar across the window. The menu button and the model picker are on the left. The theme toggle and the settings link are on the right. The controls have no glass of their own. They get a translucent fill on hover.
+
+The glass is an empty element behind the controls, not their parent. The model menu is glass too, and it would look flat inside a glass parent. Scrolling and clicks pass through the empty part of the bar to the conversation.
 
 ### Chat column
 
@@ -144,8 +148,8 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 
 ## Components
 
-- Model picker. A glass pill showing the current model name and a chevron. Opens a menu of enabled providers and their models, grouped by provider. Keyboard navigable.
-- Theme toggle. A sun or moon icon in the glass capsule it shares with settings. One click flips the theme and persists the choice.
+- Model picker. A button in the header showing the current model name and a chevron. Opens a menu of enabled providers and their models, grouped by provider. Keyboard navigable.
+- Theme toggle. A sun or moon icon in the header, next to settings. One click flips the theme and persists the choice.
 - Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
 - Streaming. A thin blinking caret at the end of the growing message. While waiting for the first token, a small `Thinking…` label in `--text-3`. No shimmer, no skeleton.

@@ -176,9 +176,11 @@
 
 <div class="app">
 	<header class="header">
+		<!-- A sibling of the controls, because glass inside glass looks flat and the model menu is glass. -->
+		<div class="bar glass"></div>
 		<button
 			bind:this={menuBtnEl}
-			class="icon-pill glass"
+			class="tool"
 			aria-label="Open conversation history"
 			onclick={() => (drawerOpen = true)}
 		>
@@ -189,7 +191,7 @@
 			selected={selectedModel}
 			onSelect={(model) => (selectedModel = model)}
 		/>
-		<div class="tools glass">
+		<div class="tools">
 			<button class="tool" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
 				{#if isDark}
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -259,52 +261,68 @@
 		overflow-y: auto;
 		scrollbar-width: thin;
 		scrollbar-gutter: stable both-edges;
-		padding: 64px 0 var(--dock-height);
-		scroll-padding: 72px 0 var(--dock-height);
+		padding: 72px 0 var(--dock-height);
+		scroll-padding: 80px 0 var(--dock-height);
 	}
 
 	.header,
 	.dock {
 		position: absolute;
-		inset-inline: 0;
 		z-index: 10;
-		max-width: 720px;
-		margin: 0 auto;
-		padding-inline: 8px;
 		pointer-events: none;
 	}
 
-	.header > :global(*),
+	.header > :global(:not(.bar)),
 	.dock > :global(*) {
 		pointer-events: auto;
 	}
 
 	.header {
-		top: 16px;
+		/* The controls sit on the bar but outside .glass, so they need its tint here. */
+		--surface-2: color-mix(in srgb, var(--text-1) 9%, transparent);
+
+		top: calc(12px + env(safe-area-inset-top, 0px));
+		inset-inline: 12px;
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 4px;
+		height: 52px;
+		padding: 0 6px;
+	}
+
+	.bar {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: 999px;
 	}
 
 	.dock {
 		bottom: 0;
+		inset-inline: 0;
+		max-width: 720px;
+		margin: 0 auto;
+		padding-inline: 8px;
 		padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 	}
 
-	.icon-pill,
 	.tool {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		flex: none;
 		width: 40px;
 		height: 40px;
 		border-radius: 999px;
-		flex: none;
 		color: inherit;
 		text-decoration: none;
+		transition: background 150ms ease;
 	}
 
-	.icon-pill svg,
+	.tool:hover {
+		background: var(--surface-2);
+	}
+
 	.tool svg {
 		width: 18px;
 		height: 18px;
@@ -312,17 +330,8 @@
 
 	.tools {
 		display: flex;
+		gap: 4px;
 		margin-left: auto;
-		border-radius: 999px;
-	}
-
-	.tool {
-		height: 38px;
-		transition: background 150ms ease;
-	}
-
-	.tool:hover {
-		background: var(--surface-2);
 	}
 
 	.column {

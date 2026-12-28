@@ -99,7 +99,7 @@
 <div class="picker">
 	<button
 		bind:this={buttonEl}
-		class="pill glass"
+		class="pill"
 		aria-haspopup="listbox"
 		aria-expanded={open}
 		aria-label="Select model"
@@ -156,6 +156,12 @@
 		font-size: 14px;
 		font-weight: 500;
 		max-width: 100%;
+		transition: background 150ms ease;
+	}
+
+	.pill:hover,
+	.pill[aria-expanded="true"] {
+		background: var(--surface-2);
 	}
 
 	.pill span {
@@ -173,7 +179,7 @@
 
 	.menu {
 		position: absolute;
-		top: calc(100% + 8px);
+		top: calc(100% + 14px);
 		left: 0;
 		z-index: 50;
 		min-width: 256px;
