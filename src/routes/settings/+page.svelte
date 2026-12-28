@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { resolve } from "$app/paths";
+	import Background from "$lib/components/Background.svelte";
 	import ProviderForm from "$lib/components/ProviderForm.svelte";
 	import ProviderList from "$lib/components/ProviderList.svelte";
 	import type { ProviderInput, ProviderSummary } from "$lib/domain/types";
@@ -88,6 +89,8 @@
 		}
 	}
 </script>
+
+<Background reading />
 
 <main class="column">
 	<a class="back glass" href={resolve("/")}>← Back</a>

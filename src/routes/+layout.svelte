@@ -39,6 +39,5 @@
 		</feComponentTransfer>
 	</filter>
 </svg>
-<div class="ambient"></div>
 
 {@render children()}

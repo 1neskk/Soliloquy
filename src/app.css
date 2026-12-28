@@ -44,8 +44,8 @@
 	--glass-cast: rgba(0, 0, 0, 0.16);
 	--glass-text: #333333;
 	--glass-lens: url(#liquid);
-	--ambient-hi: rgba(255, 255, 255, 0.7);
-	--ambient-lo: rgba(0, 0, 0, 0.04);
+	--ambient-filter: invert(1);
+	--ambient-opacity: 0.3;
 	color-scheme: light;
 }
 
@@ -71,8 +71,8 @@
 		--glass-cast: rgba(0, 0, 0, 0.5);
 		--glass-text: #e0e0e0;
 		--glass-lens: invert(1) url(#liquid) invert(1);
-		--ambient-hi: rgba(255, 255, 255, 0.12);
-		--ambient-lo: rgba(0, 0, 0, 0.4);
+		--ambient-filter: none;
+		--ambient-opacity: 0.8;
 		color-scheme: dark;
 	}
 }
@@ -98,8 +98,8 @@
 	--glass-cast: rgba(0, 0, 0, 0.5);
 	--glass-text: #e0e0e0;
 	--glass-lens: invert(1) url(#liquid) invert(1);
-	--ambient-hi: rgba(255, 255, 255, 0.12);
-	--ambient-lo: rgba(0, 0, 0, 0.4);
+	--ambient-filter: none;
+	--ambient-opacity: 0.8;
 	color-scheme: dark;
 }
 
@@ -143,36 +143,6 @@ svg {
 	outline: 2px solid var(--focus);
 	outline-offset: 2px;
 	border-radius: 6px;
-}
-
-/* Still sheets of light behind the chrome. Their edges are what the glass bends. */
-.ambient {
-	position: fixed;
-	inset: 0;
-	z-index: -1;
-	background:
-		radial-gradient(
-			circle at 26% calc(100% + 98vmax),
-			transparent 84vmax,
-			var(--ambient-hi) 112vmax,
-			var(--ambient-lo) 112.2vmax,
-			transparent 132vmax
-		),
-		radial-gradient(
-			circle at 92% calc(100% + 66vmax),
-			transparent 54vmax,
-			var(--ambient-hi) 80vmax,
-			var(--ambient-lo) 80.2vmax,
-			transparent 98vmax
-		),
-		radial-gradient(
-			circle at 76% -90vmax,
-			transparent 74vmax,
-			var(--ambient-hi) 99vmax,
-			var(--ambient-lo) 99.2vmax,
-			transparent 116vmax
-		),
-		var(--bg);
 }
 
 /* Liquid glass, the only recipe. Values live in the --glass-* tokens. */

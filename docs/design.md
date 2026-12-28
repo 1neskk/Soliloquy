@@ -14,13 +14,13 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 - Type. Inter for interface and message text. JetBrains Mono for code. Both self hosted.
 - Composer. A floating glass card, centered on the reading column, docked above the bottom edge.
 - Density. Comfortable. A 720px reading column, 16px message text, generous line height.
-- Glassmorphism. Chrome only. The composer, the drawer, menus, and the header are glass. The chat column stays a solid canvas.
+- Glassmorphism. Chrome only. The composer, the drawer, menus, and the header are glass. The chat column is never glass.
 
 ## Decisions, 2026-12-28
 
 - Liquid glass. The faint frosted panels are replaced by one heavy glass material: a bright rim, bent light at the edges, a frosted center, and a deep shadow.
 - Floating chrome. The header controls and the composer float over the conversation. Messages scroll under them, because glass needs something behind it.
-- Ambient backdrop. Still, gray sheets of light sit behind the app. They give the glass edges to bend on screens with no messages.
+- Ambient backdrop. One slow arc of gray light sits behind every page, drawn by a shader. It gives the glass something to bend. It replaces still sheets of light and the solid chat column. See [Backdrop](#backdrop).
 - Refraction in Chromium only. Other browsers get a plain blur. See [Browser support](#browser-support).
 - Code is colored. Syntax highlighting is the one exception to monochrome. The interface stays gray.
 - Full-width header. One glass bar spans the window and replaces the separate header pills.
@@ -28,8 +28,8 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 
 ## Principles
 
-- Reading first. The chat column is a quiet, solid surface. Nothing blurs, shimmers, or competes with the text. Code and math need contrast, and glass over streaming text smears while tokens arrive.
-- Glass is chrome, not content. Controls and panels are glass. Messages, code, math, and provider cards are solid. Content may pass under glass, but it is never made of glass.
+- Reading first. The chat column is a quiet surface. The arc behind it is dim and slow, and nothing else moves, blurs, or competes with the text. Code and math need contrast, and glass over streaming text smears while tokens arrive.
+- Glass is chrome, not content. Controls and panels are glass. Code and provider cards are solid. Messages and math sit on the page. Content may pass under glass, but it is never made of glass.
 - No glass inside glass. A panel's own backdrop filter hides the page from any filter nested in it, so the inner one looks flat. Controls inside a panel use a plain translucent fill.
 - Monochrome discipline. One scale, two themes. The inverted button (dark on light, light on dark) is the only strong emphasis. If a screen needs color to communicate, the design is wrong, not the palette. Syntax highlighting is the only exception.
 - Calm motion. Drawer slides, focus changes, and hover states move in 150 to 200 milliseconds. Messages do not animate in. Reading stability beats flair.
@@ -52,8 +52,8 @@ Define these in `src/app.css` as Tailwind v4 `@theme` values driven by CSS varia
 | `--invert-bg` | `#171717` | `#FAFAFA` |
 | `--invert-fg` | `#FAFAFA` | `#0A0A0A` |
 | `--scrim` | `rgba(0, 0, 0, 0.12)` | `rgba(0, 0, 0, 0.4)` |
-| `--ambient-hi` | `rgba(255, 255, 255, 0.7)` | `rgba(255, 255, 255, 0.12)` |
-| `--ambient-lo` | `rgba(0, 0, 0, 0.04)` | `rgba(0, 0, 0, 0.4)` |
+| `--ambient-filter` | `invert(1)` | `none` |
+| `--ambient-opacity` | `0.3` | `0.8` |
 
 All secondary text meets WCAG AA on its background in both themes. The light canvas is gray, not near-white, so that white highlights show on it.
 
@@ -102,6 +102,21 @@ The lens is the SVG filter `#liquid` in `src/routes/+layout.svelte`. One filter 
 
 Do not add an `feImage` to the lens. Chromium redraws it for each panel on each frame. A version with one scrolled at 76 to 107 frames per second on a display where the current lens holds 165.
 
+### Backdrop
+
+`src/lib/components/Background.svelte` draws `background.glsl` on a fixed canvas behind the page. The shader returns white, with the light level as alpha. On the dark theme that adds light to `--bg`. The light theme inverts it, so the same arc adds shade. The base is always `--bg`, so the arc has no edge of its own.
+
+| | Empty screen | Conversation and settings |
+| --- | --- | --- |
+| Light at the sides | 100% | 42% |
+| Light behind the 720px column | 60% | 13% |
+| One trip of the highlight | About 6 seconds | About 25 seconds |
+| Frame rate | Display rate | About 30 per second |
+
+The change between the two takes about a second. The light behind the column fades back in over 380px on each side, so the arc runs through the column without a cut.
+
+The frame rate is lower behind text because each frame also redraws the glass, and local models may need the same GPU. Without WebGL the page is plain `--bg`.
+
 ### Browser support
 
 | Browser | Result |
@@ -123,7 +138,7 @@ The glass is an empty element behind the controls, not their parent. The model m
 
 ### Chat column
 
-The column is solid `--bg` that feathers into the ambient backdrop at its sides. It scrolls under the header and the composer. Its bottom padding follows the height of the composer, so the last message always clears it.
+The column has no background of its own. The backdrop dims behind it. It scrolls under the header and the composer. Its bottom padding follows the height of the composer, so the last message always clears it.
 
 Messages stack vertically in the reading column. User messages and assistant messages are the same width. A small role label above each message names the sender: `You`, or the model name for assistant replies. No avatars. Message actions (copy) appear on hover at the end of a message, in `--text-3`, never in color.
 
@@ -162,7 +177,7 @@ A model writes the prompts from the titles of recent chats. The page shows the s
 
 ### Settings page
 
-Same tokens, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Its inputs are recessed wells. The back link is a glass pill. Destructive actions (delete) stay monochrome and ask for confirmation.
+Same tokens and dimmed backdrop, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Its inputs are recessed wells. The back link is a glass pill. Destructive actions (delete) stay monochrome and ask for confirmation.
 
 ### Responsive
 
@@ -183,7 +198,8 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 - Drawer and menus: 180ms ease-out slide and fade.
 - Hover and focus: 150ms. Glass buttons and links grow by 2% on hover and shrink by 3% while pressed.
 - Theme switch: instant. No crossfade.
-- Respect `prefers-reduced-motion`. Motion collapses to instant.
+- Backdrop: the only motion that never stops. See [Backdrop](#backdrop).
+- Respect `prefers-reduced-motion`. Motion collapses to instant, and the backdrop is one still frame.
 
 ## Accessibility
 
@@ -191,6 +207,7 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 - Icon buttons carry `aria-label`. The drawer exposes dialog semantics. It traps focus in `open` mode only.
 - The composer is a real textarea with a visible label. Enter and Shift+Enter behavior is announced in the hint text.
 - Text on glass meets WCAG AA over any backdrop. The lowest rendered contrast was 4.59:1 with the lens and 4.72:1 with the plain blur. The backdrops were solid black, white, red, blue, and yellow, black and white stripes, and the app's own text. Measure again after a change to a glass token or the lens.
+- Text on the backdrop meets WCAG AA at the brightest point of the arc. In a conversation the lowest contrast is 4.53:1, for `--text-3` on the dark theme. The greeting on the empty screen is large text, which needs 3:1, and gets 3.76:1. Only `--text-1` is safe on the empty screen. Measure again after a change to the light levels in `background.glsl` or an `--ambient-*` token.
 
 ## Assumptions you can veto
 

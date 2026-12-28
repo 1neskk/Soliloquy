@@ -2,6 +2,7 @@
 	import { onMount, tick } from "svelte";
 	import { resolve } from "$app/paths";
 	import Sidebar from "$lib/components/Sidebar.svelte";
+	import Background from "$lib/components/Background.svelte";
 	import ChatView from "$lib/components/ChatView.svelte";
 	import Composer from "$lib/components/Composer.svelte";
 	import ModelPicker from "$lib/components/ModelPicker.svelte";
@@ -262,6 +263,8 @@
 <svelte:document onpointerleave={() => (pointer = undefined)} />
 
 <div class="app">
+	<Background reading={!isEmpty || modelGroups.length === 0} />
+
 	<header class="header">
 		<!-- A sibling of the controls, because glass inside glass looks flat and the model menu is glass. -->
 		<div class="bar glass"></div>
@@ -294,7 +297,7 @@
 		</div>
 	</header>
 
-	<main bind:this={scrollEl} class="scroll {isEmpty ? '' : 'reading'}" style:--dock-height="{dockHeight}px">
+	<main bind:this={scrollEl} class="scroll" style:--dock-height="{dockHeight}px">
 		<div class="column">
 			{#if modelGroups.length === 0}
 				<p class="no-models">No providers available. Add one in Settings.</p>
@@ -436,17 +439,6 @@
 		padding: 32px 24px;
 		display: flex;
 		flex-direction: column;
-	}
-
-	/* Messages sit on solid canvas that feathers into the ambient light. */
-	.reading {
-		background: linear-gradient(
-			to right,
-			transparent calc(50% - 520px),
-			var(--bg) calc(50% - 370px),
-			var(--bg) calc(50% + 370px),
-			transparent calc(50% + 520px)
-		);
 	}
 
 	.empty {
