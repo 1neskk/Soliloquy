@@ -31,7 +31,7 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 ## Principles
 
 - Reading first. The chat column is a quiet surface. The arc behind it is dim and slow, and nothing else moves, blurs, or competes with the text. Code and math need contrast, and glass over streaming text smears while tokens arrive.
-- Glass is chrome, not content. Controls and panels are glass. Code and provider cards are solid. Messages and math sit on the page. Content may pass under glass, but it is never made of glass.
+- Glass is chrome, not content. Controls and panels are glass. Code and provider cards are solid, also inside the model menu. Messages and math sit on the page. Content may pass under glass, but it is never made of glass.
 - No glass inside glass. A panel's own backdrop filter hides the page from any filter nested in it, so the inner one looks flat. Controls inside a panel use a plain translucent fill.
 - Monochrome discipline. One scale, two themes. The inverted button (dark on light, light on dark) is the only strong emphasis. If a screen needs color to communicate, the design is wrong, not the palette. Syntax highlighting is the only exception.
 - Liquid chrome, still text. Panels and controls pour, flow, and give, and settle in about half a second. Messages do not animate in. Reading stability beats flair.
@@ -195,7 +195,8 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 
 ## Components
 
-- Model picker. A button in the header showing the current model name and a chevron. Opens a menu of enabled providers and their models, grouped by provider. Keyboard navigable.
+- Model picker. A button in the header showing the current model name and a chevron. Opens a glass menu with a search field and one solid card per enabled provider. The provider name heads its card above a hairline and stays in view while its models scroll. The current model has a check mark.
+- Model search. Matches every typed word, in any order, against the provider name and the model name. Providers without a match disappear. The field has the focus when the menu opens, except on touch screens, where the keyboard would cover the list. Arrow keys move, Enter selects, Escape closes.
 - Theme toggle. A sun or moon icon in the header, next to settings. One click flips the theme and persists the choice.
 - Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
@@ -209,8 +210,8 @@ Use one of these moves for anything new. They live in `src/app.css`, except `lin
 
 | Move | Where | What happens |
 | --- | --- | --- |
-| Pour, `.pour` | Drawer | The panel grows out of the button that opened it, squeezed and blurred at first. It goes back the same way. |
-| Flow, `.flow` and `.drop` | Header controls, chats | One droplet is the highlight of the whole group. It glides to the control under the pointer. |
+| Pour, `.pour` | Drawer, model menu | The panel grows out of the button that opened it, squeezed and blurred at first. It goes back the same way. |
+| Flow, `.flow` and `.drop` | Header controls, chats, models | One droplet is the highlight of the whole group. It glides to the control under the pointer. |
 | Give, `--give` | Buttons and links | The control yields to a press at once and springs back. The wider it is, the less it yields. |
 | Light, `.glass::after` | Glass panels | The edge near the pointer catches light. A focused composer is lit all around. |
 | Condense, `.condense` | Greeting, suggestions, provider cards, notices | Something new appears. Glass grows from a drop. Everything else sharpens out of a blur. |

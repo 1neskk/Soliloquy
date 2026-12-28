@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contextLengthOf } from "../../src/lib/chat/models";
+import { contextLengthOf, filterModels } from "../../src/lib/chat/models";
 import type { ModelGroup } from "../../src/lib/chat/types";
 import { asProviderId } from "../../src/lib/domain/types";
 
@@ -24,6 +24,44 @@ const groups: ModelGroup[] = [
 	},
 	{ providerId: asProviderId("c"), name: "Empty", models: [] }
 ];
+
+function found(query: string): Record<string, string[]> {
+	return Object.fromEntries(
+		filterModels(groups, query).map((group) => [group.name, group.models.map((model) => model.id)])
+	);
+}
+
+describe("filterModels", () => {
+	it("keeps every model for a blank query and drops providers without models", () => {
+		const all = {
+			OpenAI: ["gpt-4o", "gpt-4o-mini", "o3-mini"],
+			OpenRouter: ["openai/gpt-4o", "qwen/Qwen3-30B", "gpt-4o"]
+		};
+		expect(found("")).toEqual(all);
+		expect(found("  ")).toEqual(all);
+	});
+
+	it("ignores case and drops providers without a match", () => {
+		expect(found("qWEN")).toEqual({ OpenRouter: ["qwen/Qwen3-30B"] });
+	});
+
+	it("needs every word, in any order", () => {
+		expect(found("mini gpt")).toEqual({ OpenAI: ["gpt-4o-mini"] });
+	});
+
+	it("matches the provider name together with the model", () => {
+		expect(found("openrouter 4o")).toEqual({ OpenRouter: ["openai/gpt-4o", "gpt-4o"] });
+	});
+
+	it("returns nothing when no model matches", () => {
+		expect(filterModels(groups, "llama")).toEqual([]);
+	});
+
+	it("does not change its input", () => {
+		filterModels(groups, "mini");
+		expect(groups[0].models).toHaveLength(3);
+	});
+});
 
 describe("contextLengthOf", () => {
 	const lengthOf = (provider: string, modelId: string) =>
