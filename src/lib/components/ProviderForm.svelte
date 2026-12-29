@@ -69,8 +69,8 @@
 
 <style>
 	.form {
-		border-radius: 16px;
-		padding: 20px;
+		border-radius: 28px;
+		padding: 24px;
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
@@ -93,12 +93,17 @@
 	.field input[type="password"],
 	.field select {
 		width: 100%;
-		padding: 9px 12px;
+		padding: 10px 14px;
 		border: 1px solid var(--hairline);
-		border-radius: 10px;
-		background: var(--surface);
+		border-radius: 14px;
+		background: var(--surface-2);
+		box-shadow: inset 0 1px 3px var(--glass-shade);
 		color: var(--text-1);
 		font: inherit;
+	}
+
+	.field option {
+		background: var(--surface);
 	}
 
 	.field input::placeholder {
@@ -123,16 +128,16 @@
 	}
 
 	.primary {
-		padding: 9px 16px;
-		border-radius: 10px;
+		padding: 10px 18px;
+		border-radius: 14px;
 		background: var(--invert-bg);
 		color: var(--invert-fg);
 		font-weight: 500;
 	}
 
 	.ghost {
-		padding: 9px 16px;
-		border-radius: 10px;
+		padding: 10px 18px;
+		border-radius: 14px;
 		border: 1px solid var(--hairline);
 		font-weight: 500;
 	}

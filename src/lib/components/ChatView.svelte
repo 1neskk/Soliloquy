@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { highlightCodeBlocks } from "$lib/chat/highlight";
 	import { renderMarkdown } from "$lib/chat/markdown";
 	import type { Message } from "$lib/domain/types";
 
@@ -11,34 +12,13 @@
 
 	let containerEl: HTMLElement | undefined = $state();
 
-	type Hljs = import("highlight.js").HLJSApi;
-	let hljsPromise: Promise<Hljs> | null = null;
-
-	function loadHljs(): Promise<Hljs> {
-		// highlight.js ships types only for the root entry; lib/common has the
-		// same runtime API, so cast the dynamic import to the root type.
-		hljsPromise ??= import("highlight.js/lib/common") as unknown as Promise<Hljs>;
-		return hljsPromise;
-	}
-
 	$effect(() => {
 		// Track message contents so the effect re-runs as tokens arrive.
 		const snapshot = messages.map((m) => m.content).join("\u0000");
 		void snapshot;
 		const root = containerEl;
 		if (!root) return;
-		loadHljs().then((hljs) => {
-			root.querySelectorAll<HTMLElement>("pre code").forEach((code) => {
-				if (code.hasAttribute("data-highlighted")) return;
-				const lang = code.className
-					.split(/\s+/)
-					.find((part) => part.startsWith("language-"))
-					?.slice("language-".length);
-				if (lang && hljs.getLanguage(lang)) {
-					hljs.highlightElement(code);
-				}
-			});
-		});
+		void highlightCodeBlocks(root);
 	});
 
 	function labelFor(message: Message): string {

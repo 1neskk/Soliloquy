@@ -62,7 +62,6 @@ export function createAnthropicProvider(
 					headers: { "Content-Type": "application/json", ...headers() },
 					body: JSON.stringify({
 						model: request.modelId,
-						max_tokens: 4096,
 						stream: true,
 						...(request.systemPrompt ? { system: request.systemPrompt } : {}),
 						messages: request.messages.filter((message) => message.role !== "system")

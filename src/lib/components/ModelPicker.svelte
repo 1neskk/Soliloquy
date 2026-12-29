@@ -99,7 +99,7 @@
 <div class="picker">
 	<button
 		bind:this={buttonEl}
-		class="pill glass"
+		class="pill"
 		aria-haspopup="listbox"
 		aria-expanded={open}
 		aria-label="Select model"
@@ -120,20 +120,22 @@
 			tabindex="0"
 			onkeydown={onMenuKeydown}
 		>
-			{#each groups as group (group.providerId)}
-				<div class="group-label">{group.name}</div>
-				{#each group.models as modelId (modelId)}
-					<button
-						class="option {rowIndex(group, modelId) === activeIndex ? 'active' : ''}"
-						role="option"
-						aria-selected={isSelected({ group, modelId })}
-						onclick={() => choose({ group, modelId })}
-						onmouseenter={() => (activeIndex = rowIndex(group, modelId))}
-					>
-						{modelId}
-					</button>
+			<div class="options">
+				{#each groups as group (group.providerId)}
+					<div class="group-label">{group.name}</div>
+					{#each group.models as modelId (modelId)}
+						<button
+							class="option {rowIndex(group, modelId) === activeIndex ? 'active' : ''}"
+							role="option"
+							aria-selected={isSelected({ group, modelId })}
+							onclick={() => choose({ group, modelId })}
+							onmouseenter={() => (activeIndex = rowIndex(group, modelId))}
+						>
+							{modelId}
+						</button>
+					{/each}
 				{/each}
-			{/each}
+			</div>
 		</div>
 	{/if}
 </div>
@@ -141,21 +143,35 @@
 <style>
 	.picker {
 		position: relative;
-		display: inline-block;
+		min-width: 0;
 	}
 
 	.pill {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		height: 36px;
-		padding: 0 12px;
+		height: 40px;
+		padding: 0 14px 0 18px;
 		border-radius: 999px;
 		font-size: 14px;
 		font-weight: 500;
+		max-width: 100%;
+		transition: background 150ms ease;
+	}
+
+	.pill:hover,
+	.pill[aria-expanded="true"] {
+		background: var(--surface-2);
+	}
+
+	.pill span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.pill .chev {
+		flex: none;
 		width: 14px;
 		height: 14px;
 		opacity: 0.6;
@@ -163,17 +179,30 @@
 
 	.menu {
 		position: absolute;
-		top: calc(100% + 8px);
+		top: calc(100% + 14px);
 		left: 0;
 		z-index: 50;
-		min-width: 240px;
-		padding: 8px;
-		border-radius: 14px;
+		min-width: 256px;
+		padding: 10px;
+		border-radius: 24px;
+		transform-origin: 40px 0;
+		animation: open 180ms ease-out;
+	}
+
+	@keyframes open {
+		from {
+			opacity: 0;
+			transform: translateY(-6px) scale(0.97);
+		}
+	}
+
+	.options {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
 		max-height: 320px;
 		overflow-y: auto;
+		border-radius: 14px;
 	}
 
 	.group-label {
@@ -182,13 +211,13 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--text-3);
-		padding: 8px 10px 4px;
+		padding: 8px 12px 4px;
 	}
 
 	.option {
 		text-align: left;
-		padding: 8px 10px;
-		border-radius: 8px;
+		padding: 9px 12px;
+		border-radius: 14px;
 		font-size: 14px;
 		font-weight: 500;
 	}

@@ -250,6 +250,17 @@ export function createRepositories(db: AppDatabase) {
 					.map(toConversation);
 			},
 
+			/** Leaves updatedAt alone, so a rename does not reorder list(). */
+			rename(id: ConversationId, title: string): Conversation | null {
+				const row = db
+					.update(conversations)
+					.set({ title })
+					.where(eq(conversations.id, id))
+					.returning()
+					.get();
+				return row ? toConversation(row) : null;
+			},
+
 			touch(id: ConversationId): void {
 				const existing = db
 					.select()

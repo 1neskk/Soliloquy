@@ -8,6 +8,7 @@ import type {
 } from "../../domain/types";
 import type { Repositories } from "../db/repositories";
 import type { ChatProvider } from "../providers/types";
+import { PLATFORM_PROMPT } from "./platform-prompt";
 
 /** The part of the provider registry a run needs. The real registry satisfies this. */
 export interface ProviderRegistry {
@@ -71,8 +72,8 @@ async function* streamRun(
 
 	// History is every stored user/assistant row in order, including the
 	// user row just appended. The placeholder is not history yet, and
-	// system rows never go to the provider: the conversation's
-	// systemPrompt travels separately on ChatRequest.systemPrompt.
+	// system rows never go to the provider: the platform prompt and the
+	// conversation's systemPrompt travel on ChatRequest.systemPrompt.
 	const history = repositories
 		.messages.listByConversation(conversation.id)
 		.filter(
@@ -100,7 +101,7 @@ async function* streamRun(
 		for await (const event of provider.streamChat({
 			modelId: model.modelId,
 			messages: history,
-			systemPrompt: conversation.systemPrompt,
+			systemPrompt: [PLATFORM_PROMPT, conversation.systemPrompt].filter(Boolean).join("\n\n"),
 			signal
 		})) {
 			if (event.type === "token") {

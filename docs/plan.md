@@ -125,7 +125,9 @@ Rules that follow from the shapes.
 - The client sends a `ModelRef`, never a free model string. The server resolves it against the enabled providers in the database and rejects unknown, disabled, or deleted providers.
 - The stored provider row holds an encrypted key. The server decrypts it only when it calls the provider. No API response contains a key or a masked key value.
 - The server stores the system prompt on the conversation. It does not store a system message row.
+- Every request starts with the platform prompt in `src/lib/server/chat/platform-prompt.ts`, which tells the model what the UI can render. The conversation's system prompt follows it. The platform prompt is not stored, so an edit applies to old conversations too.
 - A message has text only in v1. No attachments, no tool calls, no images. Math source stays in the message text. The UI renders it. The database never stores rendered HTML.
+- Each open chat in the browser owns its stream. Showing another chat never stops a reply. Stop, delete, and closing or reloading the page do.
 - The provider layer emits `StreamEvent` and nothing else. UI code never sees provider JSON.
 
 ## Architecture
@@ -247,7 +249,7 @@ The order is linear on purpose. One user, one repo, no parallel branches to reco
 - System prompt editing. Store it on the conversation now. Add an edit control only if you need more than one prompt.
 - Secret rotation. Changing `PROVIDER_KEY_SECRET` makes stored keys unreadable. Re-enter keys from the settings UI. Rotation tooling waits.
 - Syntax highlighter. `highlight.js` wins for v1 on bundle size. Switch to Shiki only if rendering quality becomes a problem.
-- Conversation titles. Derive the title from the first user message in v1. Summary generation by a model waits.
+- Conversation titles. A new conversation takes its title from the first user message. The user can rename it or ask a model for a suggestion. Automatic titles from a model wait.
 
 ## What stays unproven until the PRs land
 

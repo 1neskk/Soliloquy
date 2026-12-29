@@ -98,7 +98,6 @@ describe("Anthropic-compatible provider", () => {
 		expect(calls[0]?.[0]).toBe("https://api.example.com/v1/messages");
 		const body = JSON.parse(String(calls[0]?.[1]?.body)) as Record<string, unknown>;
 		expect(body.model).toBe("claude-a");
-		expect(body.max_tokens).toBe(4096);
 		expect(body.stream).toBe(true);
 		expect(body.system).toBe("Be brief.");
 		expect(body.messages).toEqual([{ role: "user", content: "Say hello" }]);

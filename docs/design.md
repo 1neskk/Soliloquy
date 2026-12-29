@@ -2,7 +2,7 @@
 
 Visual direction for the chat interface. `docs/plan.md` owns behavior and data shapes. This file owns how it looks. Change a decision here and the implementation follows.
 
-Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows both themes, the drawer, the empty state, and a streaming demo. The dashed "Preview" pill at the bottom right is mockup-only, not part of the design. Math in the mockup is styled text, not KaTeX.
+Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows both themes, the drawer, the empty state, and a streaming demo. The dashed "Preview" pill at the bottom right is mockup-only, not part of the design. Math in the mockup is styled text, not KaTeX. The mockup predates the liquid glass decision below, so use it for structure, not for how glass looks.
 
 ## Decisions, 2026-12-27
 
@@ -12,15 +12,26 @@ Visual reference: `docs/mockups/chat-ui.html`. Open it in a browser. It shows bo
 - Sidebar. Overlay drawer. Hidden by default, slides in from the left over a scrim.
 - Accent. Monochrome only. One gray scale, two themes. Emphasis comes from weight and lightness, never hue.
 - Type. Inter for interface and message text. JetBrains Mono for code. Both self hosted.
-- Composer. A floating glass card, centered in the reading column, docked above the bottom edge.
+- Composer. A floating glass card, centered on the reading column, docked above the bottom edge.
 - Density. Comfortable. A 720px reading column, 16px message text, generous line height.
-- Glassmorphism. Chrome only. The composer, the drawer, menus, and the header pills are glass. The chat column stays a solid canvas.
+- Glassmorphism. Chrome only. The composer, the drawer, menus, and the header are glass. The chat column stays a solid canvas.
+
+## Decisions, 2026-12-28
+
+- Liquid glass. The faint frosted panels are replaced by one heavy glass material: a bright rim, bent light at the edges, a frosted center, and a deep shadow.
+- Floating chrome. The header controls and the composer float over the conversation. Messages scroll under them, because glass needs something behind it.
+- Ambient backdrop. Still, gray sheets of light sit behind the app. They give the glass edges to bend on screens with no messages.
+- Refraction in Chromium only. Other browsers get a plain blur. See [Browser support](#browser-support).
+- Code is colored. Syntax highlighting is the one exception to monochrome. The interface stays gray.
+- Full-width header. One glass bar spans the window and replaces the separate header pills.
+- Drawer on hover. Pointing at the menu button shows the drawer. A click, a tap, or the keyboard still opens it as a dialog.
 
 ## Principles
 
 - Reading first. The chat column is a quiet, solid surface. Nothing blurs, shimmers, or competes with the text. Code and math need contrast, and glass over streaming text smears while tokens arrive.
-- Glass is chrome, not content. Floating surfaces that never scroll get the treatment: translucent panel, backdrop blur, hairline border, soft shadow. Scrolling content never gets it. Backdrop blur is GPU work, so it stays on a handful of static surfaces.
-- Monochrome discipline. One scale, two themes. The inverted button (dark on light, light on dark) is the only strong emphasis. If a screen needs color to communicate, the design is wrong, not the palette.
+- Glass is chrome, not content. Controls and panels are glass. Messages, code, math, and provider cards are solid. Content may pass under glass, but it is never made of glass.
+- No glass inside glass. A panel's own backdrop filter hides the page from any filter nested in it, so the inner one looks flat. Controls inside a panel use a plain translucent fill.
+- Monochrome discipline. One scale, two themes. The inverted button (dark on light, light on dark) is the only strong emphasis. If a screen needs color to communicate, the design is wrong, not the palette. Syntax highlighting is the only exception.
 - Calm motion. Drawer slides, focus changes, and hover states move in 150 to 200 milliseconds. Messages do not animate in. Reading stability beats flair.
 
 ## Tokens
@@ -31,20 +42,20 @@ Define these in `src/app.css` as Tailwind v4 `@theme` values driven by CSS varia
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| `--bg` | `#FAFAFA` | `#0A0A0A` |
-| `--surface` | `#FFFFFF` | `#141414` |
-| `--surface-2` (code) | `#F5F5F5` | `#111111` |
-| `--glass` | `rgba(255, 255, 255, 0.72)` | `rgba(22, 22, 22, 0.62)` |
-| `--glass-border` | `rgba(0, 0, 0, 0.08)` | `rgba(255, 255, 255, 0.10)` |
+| `--bg` | `#EDEDED` | `#0A0A0A` |
+| `--surface` | `#FFFFFF` | `#171717` |
+| `--surface-2` (code) | `#F7F7F7` | `#121212` |
 | `--text-1` | `#171717` | `#FAFAFA` |
 | `--text-2` | `#525252` | `#A3A3A3` |
-| `--text-3` | `#737373` | `#8A8A8A` |
-| `--hairline` | `#E5E5E5` | `#262626` |
+| `--text-3` | `#656565` | `#8A8A8A` |
+| `--hairline` | `#D9D9D9` | `#262626` |
 | `--invert-bg` | `#171717` | `#FAFAFA` |
 | `--invert-fg` | `#FAFAFA` | `#0A0A0A` |
-| `--scrim` | `rgba(0, 0, 0, 0.32)` | `rgba(0, 0, 0, 0.55)` |
+| `--scrim` | `rgba(0, 0, 0, 0.12)` | `rgba(0, 0, 0, 0.4)` |
+| `--ambient-hi` | `rgba(255, 255, 255, 0.7)` | `rgba(255, 255, 255, 0.12)` |
+| `--ambient-lo` | `rgba(0, 0, 0, 0.04)` | `rgba(0, 0, 0, 0.4)` |
 
-All secondary text meets WCAG AA on its background in both themes. Glass panels get a solid `--surface` fallback when `backdrop-filter` is unavailable.
+All secondary text meets WCAG AA on its background in both themes. The light canvas is gray, not near-white, so that white highlights show on it.
 
 ### Type
 
@@ -57,61 +68,102 @@ All secondary text meets WCAG AA on its background in both themes. Glass panels 
 
 ### Shape and space
 
-- Radius. Composer and drawer 16px. Code blocks 12px. Pills full round. Buttons 10px.
+- Radius. Composer, drawer, and settings form 28px. Model menu 24px. Provider cards 20px. Rows, inputs, and buttons inside a panel 14px. Code blocks 12px. Pills full round.
 - Reading column. Max width 720px, centered, 24px side padding on desktop, 16px on mobile.
 - Message rhythm. 28px between messages. Role label sits 6px above its message.
-- Composer. Docked 24px above the bottom edge on desktop, 16px on mobile. Same 720px width as the column.
-- Drawer. 300px wide, 85vw max on mobile.
+- Header. 52px high, 12px from the top and sides of the window.
+- Composer. 8px from the sides of the 720px column, so it is slightly wider than the text. It sits 20px from the bottom edge.
+- Drawer. 312px wide, 85vw max. It floats 8px below the header and 12px from the left and bottom edges.
 
-### Glass recipe
+### Glass
 
-```css
-.glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 10px 36px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
-}
-```
+One class, `.glass` in `src/app.css`, holds the whole recipe. Components add only a radius and padding. To change how glass looks, change a token.
 
-In dark the shadow deepens. One recipe everywhere. No per component glass values.
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `--glass` | `rgba(255, 255, 255, 0.62)` | `rgba(24, 24, 24, 0.78)` | Fill over a plain blur |
+| `--glass-clear` | `rgba(255, 255, 255, 0.14)` | `rgba(56, 56, 56, 0.28)` | Fill over the lens |
+| `--glass-border` | `rgba(0, 0, 0, 0.14)` | `rgba(0, 0, 0, 0.6)` | Outer edge |
+| `--glass-rim` | `#FFFFFF` | `rgba(255, 255, 255, 0.7)` | Bright highlight on the edge |
+| `--glass-sheen` | `rgba(255, 255, 255, 0.3)` | `rgba(255, 255, 255, 0.1)` | Soft light across the face |
+| `--glass-shade` | `rgba(0, 0, 0, 0.2)` | `rgba(0, 0, 0, 0.5)` | Inner shade and near shadow |
+| `--glass-cast` | `rgba(0, 0, 0, 0.16)` | `rgba(0, 0, 0, 0.5)` | Far shadow |
+| `--glass-text` | `#333333` | `#E0E0E0` | Secondary text on glass |
+| `--glass-lens` | `url(#liquid)` | `invert(1) url(#liquid) invert(1)` | Backdrop filter in Chromium |
+
+Inside a panel, `.glass` points `--text-2` and `--text-3` at `--glass-text`, and turns `--surface-2` and `--hairline` into translucent tints of `--text-1`. A control that uses the normal tokens is legible on glass with no extra styles.
+
+The lens is the SVG filter `#liquid` in `src/routes/+layout.svelte`. One filter serves every panel, whatever its size:
+
+1. It blurs the panel's box and reads the slope of the result as the direction of the nearest edge.
+2. It bends the backdrop along that direction in a narrow, clear rim.
+3. It frosts the center.
+4. It limits the tone. Black lifts to 0.7 and near-white stays put, so dark text stays legible over any content. The dark theme inverts the backdrop before and after the lens to get the opposite limit.
+
+Do not add an `feImage` to the lens. Chromium redraws it for each panel on each frame. A version with one scrolled at 76 to 107 frames per second on a display where the current lens holds 165.
+
+### Browser support
+
+| Browser | Result |
+| --- | --- |
+| Chrome, Edge, and other Chromium browsers | Edge refraction. A script in `src/app.html` sets `data-refract` on `<html>`. |
+| Firefox, Safari | `blur(18px) saturate(1.8)` with the stronger `--glass` fill. Same rim, sheen, and shadow. |
+| No `backdrop-filter` | Solid `--surface`. |
+| `prefers-reduced-transparency` or forced colors | Solid `--surface`, no filter. |
+
+The script checks the user agent because `CSS.supports` cannot tell whether a browser paints an SVG filter in `backdrop-filter`.
 
 ## Layout
 
-### Header controls
+### Header
 
-No header bar. The controls float on the canvas in a row at the top of the column: menu button (opens the drawer) and model picker on the left, theme toggle and settings link on the right. All are glass pills. The row stays transparent so the canvas reads as one surface.
+One floating glass bar across the window. The menu button and the model picker are on the left. The theme toggle and the settings link are on the right. The controls have no glass of their own. They get a translucent fill on hover.
+
+The glass is an empty element behind the controls, not their parent. The model menu is glass too, and it would look flat inside a glass parent. Scrolling and clicks pass through the empty part of the bar to the conversation.
 
 ### Chat column
+
+The column is solid `--bg` that feathers into the ambient backdrop at its sides. It scrolls under the header and the composer. Its bottom padding follows the height of the composer, so the last message always clears it.
 
 Messages stack vertically in the reading column. User messages and assistant messages are the same width. A small role label above each message names the sender: `You`, or the model name for assistant replies. No avatars. Message actions (copy) appear on hover at the end of a message, in `--text-3`, never in color.
 
 ### Composer
 
-A glass card holding a growing textarea. Enter sends, Shift+Enter adds a line. The send button is a round inverted button, disabled when the field is empty. While streaming it becomes a stop button. Under the card, a 12px hint in `--text-3`: `Enter to send · Shift+Enter for a new line`. The card grows to eight rows, then scrolls internally.
+A glass card holding a growing textarea. Enter sends, Shift+Enter adds a line. The send button is a round inverted button, disabled when the field is empty. While streaming it becomes a stop button. At the bottom of the card, a 12px hint: `Enter to send · Shift+Enter for a new line`. When the textarea has keyboard focus, the ring goes around the whole card. The card grows to eight rows, then scrolls internally.
 
 ### Drawer
 
-Fixed overlay from the left, glass panel, scrim over the rest. Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The active conversation is marked with a filled row, not color. Footer: a settings link. Close on scrim click, Escape, or selecting a conversation. Focus returns to the menu button on close.
+A floating glass panel that slides in from the left, below the header. The menu button stays visible, so the pointer that opened the drawer never lands on one of its buttons.
+
+The drawer has three modes:
+
+| Mode | How it starts | Behavior |
+| --- | --- | --- |
+| `closed` | Default | Hidden and inert. |
+| `peek` | The pointer enters the menu button | No scrim. Focus stays where it was, so you can keep typing. Closes 250ms after the pointer leaves the button and the drawer. |
+| `open` | Click, tap, or keyboard on the menu button. Also a rename or a delete during `peek`. | A dialog with a light scrim and trapped focus. Closes on scrim click, Escape, or selecting a conversation. Focus returns to the menu button. |
+
+Top: a New chat button (inverted). Below: the conversation list, title on one line, relative time under it. The time reads `Generating…` while a reply is in progress. The active conversation is marked with a filled row, not color. Each row has a rename and a delete button that are always visible. Delete asks for confirmation and keeps the drawer open. Footer: a settings link.
+
+Rename turns the title into a text field in the same row. Enter or the check button saves. Escape cancels the rename and leaves the drawer open. The sparkle button asks the model selected in the header for a title and puts it in the field. Nothing is saved until the user saves.
 
 ### Empty state
 
-Centered in the column: the greeting `What can I help with?` in display type, then the composer below it. A row of three suggestion prompts as glass pills. Clicking one fills the composer and focuses it. Suggestions are static in v1.
+Centered in the column: the greeting `What can I help with?` in display type, then three suggestion prompts as glass pills. The composer stays docked at the bottom, as it is in a conversation. Clicking one fills the composer and focuses it. Suggestions are static in v1.
 
 ### Settings page
 
-Same tokens, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Destructive actions (delete) stay monochrome and ask for confirmation.
+Same tokens, no drawer. A page heading, then provider rows as solid cards: name, kind, base URL, enabled toggle, test and edit actions. The form is a glass card with labeled fields. Its inputs are recessed wells. The back link is a glass pill. Destructive actions (delete) stay monochrome and ask for confirmation.
 
 ### Responsive
 
-Below 640px the column padding drops to 16px and the composer spans the width minus 16px margins. The drawer takes 85vw. The header keeps all four controls. Nothing requires two fingers or a hover.
+Below 640px the column padding drops to 16px and the composer spans the width minus 8px margins. The drawer takes 85vw. The header keeps all four controls. Nothing requires two fingers or a hover.
 
 ## Components
 
-- Model picker. A glass pill showing the current model name and a chevron. Opens a menu of enabled providers and their models, grouped by provider. Keyboard navigable.
-- Theme toggle. A glass circle with a sun or moon icon. One click flips the theme and persists the choice.
-- Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses the `github` and `github-dark` themes, which stay close to neutral.
+- Model picker. A button in the header showing the current model name and a chevron. Opens a menu of enabled providers and their models, grouped by provider. Keyboard navigable.
+- Theme toggle. A sun or moon icon in the header, next to settings. One click flips the theme and persists the choice.
+- Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
 - Streaming. A thin blinking caret at the end of the growing message. While waiting for the first token, a small `Thinking…` label in `--text-3`. No shimmer, no skeleton.
 - Stopped. The partial reply stays. A small `Stopped` label under it.
@@ -120,27 +172,26 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 ## Motion
 
 - Drawer and menus: 180ms ease-out slide and fade.
-- Hover and focus: 150ms.
+- Hover and focus: 150ms. Glass buttons and links grow by 2% on hover and shrink by 3% while pressed.
 - Theme switch: instant. No crossfade.
 - Respect `prefers-reduced-motion`. Motion collapses to instant.
 
 ## Accessibility
 
 - Every interactive element shows a visible focus ring in `--text-1`.
-- Icon buttons carry `aria-label`. The drawer exposes dialog semantics and traps focus while open.
+- Icon buttons carry `aria-label`. The drawer exposes dialog semantics. It traps focus in `open` mode only.
 - The composer is a real textarea with a visible label. Enter and Shift+Enter behavior is announced in the hint text.
-- Contrast checked per token above. Glass text is only used on static panels over the quiet canvas, never over scrolling content.
+- Text on glass meets WCAG AA over any backdrop. The lowest rendered contrast was 4.59:1 with the lens and 4.72:1 with the plain blur. The backdrops were solid black, white, red, blue, and yellow, black and white stripes, and the app's own text. Measure again after a change to a glass token or the lens.
 
 ## Assumptions you can veto
 
 - Destructive actions stay monochrome with confirmation. If delete feels unsafe without color, add one restrained red later.
 - Suggestion prompts in the empty state are static text. They can become model generated later.
 - The model picker lives in the header. It could move above the composer instead.
-- Code highlighting uses `github` / `github-dark`. Switch themes if the muted look reads poorly on real code.
 - The first visit follows the system preference. A forced default dark theme is one line to change.
 
 ## What v1 design does not include
 
-- Accent colors, brand marks, avatars, illustrations.
+- Accent colors in the interface, brand marks, avatars, illustrations.
 - Animated message entrances, typing indicators beyond the caret, shimmer effects.
 - A landing page or marketing surface. The app opens straight into the chat.

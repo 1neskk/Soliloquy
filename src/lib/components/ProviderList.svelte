@@ -102,6 +102,7 @@
 
 <style>
 	.list {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
@@ -110,8 +111,8 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--hairline);
-		border-radius: 12px;
-		padding: 16px;
+		border-radius: 20px;
+		padding: 18px 20px;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
@@ -163,7 +164,7 @@
 	.actions button {
 		padding: 7px 12px;
 		border: 1px solid var(--hairline);
-		border-radius: 10px;
+		border-radius: 12px;
 		font-weight: 500;
 	}
 
