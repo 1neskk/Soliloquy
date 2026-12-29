@@ -68,7 +68,7 @@ What the app does not open.
 - Any address that is not public, such as the LAN, the tailnet, and the host. This applies to every redirect too.
 - PDFs, and pages that need a browser to show text.
 
-A container sees only its own network. If your LAN has public IPv6 addresses, the app can't tell that they are yours. The same is true for the public address of your router. A page could only make the app open them, and the app sends no login and no text of the chat. Keep services that need no login off those addresses.
+The app can't recognize the public address of your router. A hostile page can send the app there with a redirect, and the router sees a request from inside your LAN. The request is a plain GET with no login and no text of the chat, but the page behind it reaches the model. Make sure that your router asks for a login on that address too. In a container, the same is true for public IPv6 addresses in your LAN, because a container sees only its own network.
 
 ## tailscale serve
 
