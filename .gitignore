@@ -7,3 +7,4 @@ coverage
 data/
 config/providers.json
 backups/
+.claude/
