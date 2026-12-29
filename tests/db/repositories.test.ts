@@ -115,6 +115,33 @@ describe("repositories", () => {
 		expect(repos.conversations.list().map((c) => c.id)).toEqual([first.id, second.id]);
 	});
 
+	it("moves a touched conversation to the front even when updatedAt values tie", () => {
+		const first = repos.conversations.create({
+			title: "first",
+			model: { providerId: asProviderId("p"), modelId: "m" },
+			systemPrompt: ""
+		});
+		const second = repos.conversations.create({
+			title: "second",
+			model: { providerId: asProviderId("p"), modelId: "m" },
+			systemPrompt: ""
+		});
+		// Force the same-millisecond tie that made this flaky.
+		const tied = "2026-12-27T00:00:00.000Z";
+		db.$client
+			.prepare("UPDATE conversations SET updated_at = ?")
+			.run(tied);
+		expect(repos.conversations.list().map((c) => c.id)).toEqual([
+			second.id,
+			first.id
+		]);
+		repos.conversations.touch(first.id);
+		expect(repos.conversations.list().map((c) => c.id)).toEqual([
+			first.id,
+			second.id
+		]);
+	});
+
 	it("stores a provider key encrypted and never returns key material in summaries", () => {
 		const created = repos.providers.create(
 			providerInput({ apiKey: "plaintext-secret" })
