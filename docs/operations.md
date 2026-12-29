@@ -36,6 +36,14 @@ Compose reads `.env` for variable substitution and loads it into the container w
 
 After seeding, the settings UI at `/settings` is the only write path for providers. Add, edit, disable, test, and delete providers there. Changes take effect without restarting the container. The key field is write only. Leave it empty on edit to keep the stored key. Responses never contain a key.
 
+## Documents
+
+Add documents on the same page. A document is a PDF with text in it, or any UTF-8 text file. The limit is 20 MB per file. A scanned PDF has no text and is refused.
+
+No provider can search the documents until you turn it on under "Who can search them". The passages that its models find are sent to that provider.
+
+`adapter-node` refuses any request body over `BODY_SIZE_LIMIT`, which is 512 KB by default. The image sets it to 25 MB, so a file that is too large gets the app's own message. Set `BODY_SIZE_LIMIT=25M` yourself if you run `build/index.js` without the image.
+
 ## tailscale serve
 
 The app binds to `127.0.0.1:3000` only. Nothing listens on the LAN.
@@ -64,7 +72,9 @@ Inside the container, `sqlite3` is installed in the image.
 docker compose exec app ./scripts/backup.sh
 ```
 
-The backup contains encrypted keys only. It is not a plaintext export. Restore it with the same `PROVIDER_KEY_SECRET` that encrypted the keys, or re-enter the keys from the settings UI.
+The keys in the backup are encrypted. The chats and the text of all documents are not, so keep the backup as safe as the documents. SQLite leaves deleted text in the database file until it needs the space, so a backup can contain deleted chats and documents too.
+
+Restore the backup with the same `PROVIDER_KEY_SECRET` that encrypted the keys, or re-enter the keys from the settings UI.
 
 ## Restore
 

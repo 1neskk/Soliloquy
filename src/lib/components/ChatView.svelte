@@ -2,8 +2,10 @@
 	import { highlightCodeBlocks } from "$lib/chat/highlight";
 	import { renderMarkdown } from "$lib/chat/markdown";
 	import { contextLengthOf } from "$lib/chat/models";
+	import { segments, type Segment } from "$lib/chat/segments";
 	import { describeStats } from "$lib/chat/stats";
 	import type { ModelGroup } from "$lib/chat/types";
+	import ToolCalls from "$lib/components/ToolCalls.svelte";
 	import type { Message } from "$lib/domain/types";
 
 	interface Props {
@@ -31,6 +33,13 @@
 	function labelFor(message: Message): string {
 		if (message.role === "user") return "You";
 		return message.model?.modelId ?? "Assistant";
+	}
+
+	/** The model has nothing on screen that moves: no text at the end, and no call that runs. */
+	function isThinking(message: Message, parts: Segment[]): boolean {
+		if (message.status !== "streaming") return false;
+		const last = parts.at(-1);
+		return !last || (last.type === "calls" && last.calls.every((call) => call.result));
 	}
 
 	async function copyText(text: string) {
@@ -62,6 +71,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div bind:this={containerEl} class="messages" onclick={onContainerClick}>
 	{#each messages as message (message.id)}
+		{const parts = $derived(segments(message))}
 		<section class="message" aria-label={labelFor(message)}>
 			<header class="msg-header">
 				<span class="role">{labelFor(message)}</span>
@@ -73,11 +83,16 @@
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
 				</button>
 			</header>
-			{#if message.status === "streaming" && message.content === ""}
+			{#each parts as part, index (index)}
+				{#if part.type === "calls"}
+					<ToolCalls calls={part.calls} streaming={message.status === "streaming"} />
+				{:else}
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown output is DOMPurify-sanitized -->
+					<div class="message-body">{@html renderMarkdown(part.text)}</div>
+				{/if}
+			{/each}
+			{#if isThinking(message, parts)}
 				<div class="thinking">Thinking…</div>
-			{:else}
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown output is DOMPurify-sanitized -->
-				<div class="message-body">{@html renderMarkdown(message.content)}</div>
 			{/if}
 			{#if message.status === "streaming"}
 				<span class="caret" aria-hidden="true"></span>

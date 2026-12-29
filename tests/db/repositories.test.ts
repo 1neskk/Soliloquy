@@ -91,7 +91,12 @@ describe("repositories", () => {
 			model: null,
 			status: "streaming"
 		});
-		repos.messages.update(message.id, { content: "partial reply", status: "aborted", stats: null });
+		repos.messages.update(message.id, {
+			content: "partial reply",
+			status: "aborted",
+			stats: null,
+			toolCalls: []
+		});
 		const updated = repos.messages.listByConversation(conversation.id)[0];
 		expect(updated?.content).toBe("partial reply");
 		expect(updated?.status).toBe("aborted");
@@ -215,7 +220,9 @@ describe("repositories", () => {
 			expect(rows.map((row) => row.name)).toEqual([
 				"0000_init.sql",
 				"0001_suggestions.sql",
-				"0002_reply_stats.sql"
+				"0002_reply_stats.sql",
+				"0003_tool_calls.sql",
+				"0004_documents.sql"
 			]);
 			const tables = reopened.$client
 				.prepare(

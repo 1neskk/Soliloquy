@@ -123,6 +123,34 @@ describe("ChatSession", () => {
 		expect(session.messages.map((m) => m.stats)).toEqual([null, stats]);
 	});
 
+	it("places a call after all the text that came before it, and fills in its result", async () => {
+		const session = new ChatSession(asConversationId("a"));
+		const done = send(session, "one");
+		await vi.waitFor(() => expect(streams.has("a")).toBe(true));
+		const { emit } = streams.get("a")!;
+		const call = { id: "x", name: "search_documents", arguments: "{}", at: 5, result: null };
+
+		// No frame is painted, so only the call itself can bring the text along.
+		vi.stubGlobal("requestAnimationFrame", () => 1);
+		emit({ type: "token", text: "Look." });
+		emit({ type: "tool_call", call });
+		await vi.waitFor(() => expect(session.messages[1].toolCalls).toEqual([call]));
+		expect(session.messages[1].content).toBe("Look.");
+
+		// Some servers use the same id for every call.
+		emit({ type: "tool_result", id: "x", result: { ok: true, text: "first" } });
+		emit({ type: "tool_call", call });
+		emit({ type: "tool_result", id: "x", result: { ok: false, text: "second" } });
+		finish("a", "\n\nOne cat.");
+		await done;
+
+		expect(session.messages[1]).toMatchObject({ content: "Look.\n\nOne cat.", status: "complete" });
+		expect(session.messages[1].toolCalls.map((entry) => entry.result?.text)).toEqual([
+			"first",
+			"second"
+		]);
+	});
+
 	it("leaves the running set when the provider fails", async () => {
 		const session = new ChatSession(asConversationId("a"));
 		const done = send(session, "one");

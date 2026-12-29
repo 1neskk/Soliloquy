@@ -87,7 +87,8 @@ export class ChatSession {
 				model,
 				status: "complete",
 				createdAt: now,
-				stats: null
+				stats: null,
+				toolCalls: []
 			});
 		}
 		this.messages.push({
@@ -98,7 +99,8 @@ export class ChatSession {
 			model,
 			status: "streaming",
 			createdAt: now,
-			stats: null
+			stats: null,
+			toolCalls: []
 		});
 		// Access through the $state proxy so mutations stay reactive.
 		const placeholder = this.messages[this.messages.length - 1];
@@ -126,6 +128,13 @@ export class ChatSession {
 				if (event.type === "token") {
 					pending += event.text;
 					frame ||= requestAnimationFrame(flush);
+				} else if (event.type === "tool_call") {
+					// The place of the call counts all the text before it.
+					flush();
+					placeholder.toolCalls.push(event.call);
+				} else if (event.type === "tool_result") {
+					const call = placeholder.toolCalls.find((entry) => entry.id === event.id && !entry.result);
+					if (call) call.result = event.result;
 				} else if (event.type === "done") {
 					finished = true;
 					placeholder.status = "complete";

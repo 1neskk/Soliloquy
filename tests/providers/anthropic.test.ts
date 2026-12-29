@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StreamEvent } from "../../src/lib/domain/types";
 import { asProviderId } from "../../src/lib/domain/types";
 import { createAnthropicProvider } from "../../src/lib/server/providers/anthropic";
-import type { ProviderConfig } from "../../src/lib/server/providers/types";
+import type { ChatRequest, ProviderConfig, ProviderEvent } from "../../src/lib/server/providers/types";
 import { frames, timedResponse } from "./timed-response";
 
 const config: ProviderConfig = {
@@ -22,8 +21,8 @@ function stubFetch(implementation: typeof fetch): void {
 	vi.stubGlobal("fetch", vi.fn(implementation));
 }
 
-async function collect(stream: AsyncIterable<StreamEvent>): Promise<StreamEvent[]> {
-	const events: StreamEvent[] = [];
+async function collect(stream: AsyncIterable<ProviderEvent>): Promise<ProviderEvent[]> {
+	const events: ProviderEvent[] = [];
 	for await (const event of stream) {
 		events.push(event);
 	}
@@ -85,10 +84,7 @@ describe("Anthropic-compatible provider", () => {
 		const events = await collect(
 			provider.streamChat({
 				modelId: "claude-a",
-				messages: [
-					{ role: "system", content: "Ignored system message" },
-					{ role: "user", content: "Say hello" }
-				],
+				messages: [{ role: "user", content: "Say hello" }],
 				systemPrompt: "Be brief."
 			})
 		);
@@ -261,5 +257,179 @@ describe("Anthropic-compatible provider", () => {
 		);
 
 		expect(events).toEqual([]);
+	});
+});
+
+describe("Anthropic-compatible tool calls", () => {
+	const tool = { name: "search", description: "Finds text", inputSchema: { type: "object" } };
+
+	const start = (content_block: object) => ({ type: "content_block_start", content_block });
+	const delta = (delta: object) => ({ type: "content_block_delta", delta });
+	const stop = { type: "content_block_stop" };
+	const end = [{ type: "message_delta", usage: { output_tokens: 4 } }, { type: "message_stop" }];
+
+	async function eventsFor(...payloads: unknown[]): Promise<ProviderEvent[]> {
+		stubFetch(async () => new Response(frames(...payloads)));
+		return collect(
+			createAnthropicProvider(config).streamChat({ modelId: "claude-a", messages: [], tools: [tool] })
+		);
+	}
+
+	async function requestBody(request: Partial<ChatRequest>): Promise<Record<string, unknown>> {
+		let body = "";
+		stubFetch(async (_input, init) => {
+			body = String(init?.body);
+			return new Response(frames({ type: "message_stop" }));
+		});
+		await collect(
+			createAnthropicProvider(config).streamChat({ modelId: "claude-a", messages: [], ...request })
+		);
+		return JSON.parse(body) as Record<string, unknown>;
+	}
+
+	it("returns a whole turn unchanged: signed and redacted thinking, text, and calls in order", async () => {
+		const events = await eventsFor(
+			start({ type: "thinking", thinking: "", signature: "" }),
+			delta({ type: "thinking_delta", thinking: "The lease " }),
+			delta({ type: "thinking_delta", thinking: "may say." }),
+			delta({ type: "signature_delta", signature: "c2ln" }),
+			stop,
+			start({ type: "redacted_thinking", data: "b3BhcXVl" }),
+			stop,
+			start({ type: "text", text: "" }),
+			delta({ type: "text_delta", text: "Let me " }),
+			delta({ type: "text_delta", text: "look." }),
+			stop,
+			start({ type: "tool_use", id: "a", name: "search", input: {} }),
+			delta({ type: "input_json_delta", partial_json: "" }),
+			delta({ type: "input_json_delta", partial_json: '{"query":' }),
+			delta({ type: "input_json_delta", partial_json: '"pets"}' }),
+			stop,
+			start({ type: "text", text: "" }),
+			delta({ type: "text_delta", text: "\n" }),
+			stop,
+			start({ type: "tool_use", id: "b", name: "read", input: {} }),
+			delta({ type: "input_json_delta", partial_json: '{"part' }),
+			stop,
+			...end
+		);
+
+		expect(events.map((event) => event.type)).toEqual(["token", "token", "token", "tool_calls", "done"]);
+		const { calls, echo } = events[3] as Extract<ProviderEvent, { type: "tool_calls" }>;
+		expect(calls).toEqual([
+			{ id: "a", name: "search", arguments: '{"query":"pets"}' },
+			{ id: "b", name: "read", arguments: '{"part' }
+		]);
+
+		const body = await requestBody({
+			messages: [
+				{ role: "user", content: "Pets?" },
+				{
+					role: "assistant",
+					content: "Let me look.\n",
+					calls: [
+						{ ...calls[0]!, result: { ok: true, text: "One cat." } },
+						{ ...calls[1]!, result: { ok: false, text: "Not JSON." } }
+					],
+					echo
+				}
+			]
+		});
+		expect(body.messages).toEqual([
+			{ role: "user", content: "Pets?" },
+			{
+				role: "assistant",
+				content: [
+					{ type: "thinking", thinking: "The lease may say.", signature: "c2ln" },
+					{ type: "redacted_thinking", data: "b3BhcXVl" },
+					{ type: "text", text: "Let me look." },
+					{ type: "tool_use", id: "a", name: "search", input: { query: "pets" } },
+					{ type: "tool_use", id: "b", name: "read", input: {} }
+				]
+			},
+			{
+				role: "user",
+				content: [
+					{ type: "tool_result", tool_use_id: "a", content: "One cat." },
+					{ type: "tool_result", tool_use_id: "b", content: "Not JSON.", is_error: true }
+				]
+			}
+		]);
+	});
+
+	it("keeps an empty signature, the way a local server sends it", async () => {
+		const events = await eventsFor(
+			start({ type: "thinking", thinking: "" }),
+			delta({ type: "thinking_delta", thinking: "Hm" }),
+			delta({ type: "signature_delta", signature: "" }),
+			start({ type: "tool_use", id: "a", name: "search", input: {} }),
+			...end
+		);
+		expect(events[0]).toEqual({
+			type: "tool_calls",
+			calls: [{ id: "a", name: "search", arguments: "{}" }],
+			echo: [
+				{ type: "thinking", thinking: "Hm", signature: "" },
+				{ type: "tool_use", id: "a", name: "search", input: {} }
+			]
+		});
+	});
+
+	it("takes input that arrives whole, makes a missing id, and needs no end marker", async () => {
+		const events = await eventsFor(
+			start({ type: "tool_use", name: "search", input: { query: "pets" } }),
+			stop
+		);
+		expect(events).toHaveLength(1);
+		const { calls, echo } = events[0] as Extract<ProviderEvent, { type: "tool_calls" }>;
+		expect(calls).toEqual([
+			{ id: expect.stringMatching(/.{8,}/), name: "search", arguments: '{"query":"pets"}' }
+		]);
+		expect(echo).toMatchObject([{ id: calls[0]!.id, input: { query: "pets" } }]);
+	});
+
+	it("builds the turn from stored text when there is no echo", async () => {
+		const call = { name: "search", arguments: '{"query":"pets"}', result: { ok: true, text: "One cat." } };
+		const body = await requestBody({
+			messages: [
+				{ role: "assistant", content: "Let me look.", calls: [{ id: "a", ...call }] },
+				{ role: "assistant", content: " \n", calls: [{ id: "b", ...call }] }
+			]
+		});
+		expect(body.messages).toMatchObject([
+			{
+				role: "assistant",
+				content: [
+					{ type: "text", text: "Let me look." },
+					{ type: "tool_use", id: "a", name: "search", input: { query: "pets" } }
+				]
+			},
+			{ role: "user", content: [{ type: "tool_result", tool_use_id: "a" }] },
+			{ role: "assistant", content: [{ type: "tool_use", id: "b" }] },
+			{ role: "user", content: [{ type: "tool_result", tool_use_id: "b" }] }
+		]);
+	});
+
+	it("describes the tools, and sends no tools key without tools", async () => {
+		expect((await requestBody({ tools: [tool] })).tools).toEqual([
+			{ name: "search", description: "Finds text", input_schema: { type: "object" } }
+		]);
+		expect(await requestBody({})).not.toHaveProperty("tools");
+		expect(await requestBody({ tools: [] })).not.toHaveProperty("tools");
+	});
+
+	it.each([
+		[400, true],
+		[404, true],
+		[422, true],
+		[401, undefined],
+		[529, undefined]
+	])("marks status %i as rejected: %s", async (status, rejected) => {
+		stubFetch(async () => new Response("no", { status }));
+		const [event] = await collect(
+			createAnthropicProvider(config).streamChat({ modelId: "claude-a", messages: [] })
+		);
+		expect(event).toMatchObject({ type: "error" });
+		expect((event as { rejected?: true }).rejected).toBe(rejected);
 	});
 });

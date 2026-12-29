@@ -22,6 +22,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
 ENV NODE_ENV=production
+# Above the app's own limit of 20 MB for a document, so the user gets the app's message.
+ENV BODY_SIZE_LIMIT=25M
 
 COPY --from=build /app/build ./build
 COPY drizzle ./drizzle

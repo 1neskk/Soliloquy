@@ -227,6 +227,7 @@
 	$effect.pre(() => {
 		const last = session.messages.at(-1);
 		void last?.content;
+		last?.toolCalls.forEach((call) => void call.result);
 		void last?.stats;
 		if (nearBottom()) void tick().then(scrollToBottom);
 	});

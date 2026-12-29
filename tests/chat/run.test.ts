@@ -12,7 +12,7 @@ import {
 } from "../../src/lib/domain/types";
 import { closeDatabase, createDatabase, type AppDatabase } from "../../src/lib/server/db/client";
 import { createRepositories, type Repositories } from "../../src/lib/server/db/repositories";
-import type { ChatProvider, ChatRequest } from "../../src/lib/server/providers/types";
+import type { ChatProvider, ChatRequest, ProviderEvent } from "../../src/lib/server/providers/types";
 import { PLATFORM_PROMPT } from "../../src/lib/server/chat/platform-prompt";
 import { runChat, UnknownProviderError, type ProviderRegistry } from "../../src/lib/server/chat/run";
 
@@ -51,7 +51,7 @@ function makeConversation(systemPrompt = ""): Conversation {
 }
 
 function scriptedProvider(
-	events: StreamEvent[],
+	events: ProviderEvent[],
 	captured?: { request?: ChatRequest }
 ): ChatProvider {
 	return {
@@ -101,6 +101,7 @@ describe("runChat", () => {
 				conversation,
 				content: "Say hello",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		);
@@ -156,6 +157,7 @@ describe("runChat", () => {
 			conversation,
 			content: "Say hello",
 			model,
+			tools: [],
 			signal: controller.signal
 		})[Symbol.asyncIterator]();
 		await expect(iterator.next()).resolves.toMatchObject({
@@ -189,6 +191,7 @@ describe("runChat", () => {
 				conversation,
 				content: "hi",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		);
@@ -218,6 +221,7 @@ describe("runChat", () => {
 				conversation,
 				content: "hi",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		);
@@ -238,6 +242,7 @@ describe("runChat", () => {
 				conversation,
 				content: "hi",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		);
@@ -276,6 +281,7 @@ describe("runChat", () => {
 				conversation,
 				content: "second question",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		);
@@ -297,6 +303,7 @@ describe("runChat", () => {
 				conversation: makeConversation(),
 				content: "hi",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		);
@@ -312,6 +319,7 @@ describe("runChat", () => {
 				conversation,
 				content: "hi",
 				model,
+				tools: [],
 				signal: new AbortController().signal
 			})
 		).toThrow(UnknownProviderError);
@@ -333,6 +341,7 @@ describe("runChat", () => {
 			conversation,
 			content: "hi",
 			model,
+			tools: [],
 			signal: controller.signal
 		})[Symbol.asyncIterator]();
 		const first = await iterator.next();

@@ -5,6 +5,7 @@ import { createRepositories } from "$lib/server/db/repositories";
 import { getChatRegistry } from "$lib/server/chat/registry";
 import { runChat, UnknownProviderError } from "$lib/server/chat/run";
 import { refreshSuggestions } from "$lib/server/chat/suggestions";
+import { toolsFor } from "$lib/server/chat/tools";
 import {
 	modelRefSchema,
 	modelResolves,
@@ -68,6 +69,7 @@ export async function POST({
 			conversation,
 			content: parsed.content,
 			model,
+			tools: toolsFor(repos, model.providerId),
 			signal: controller.signal
 		});
 	} catch (error) {
