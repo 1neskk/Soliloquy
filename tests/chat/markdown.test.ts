@@ -41,4 +41,34 @@ describe("renderMarkdown", () => {
 		expect(html).toContain("<h1>Title</h1>");
 		expect(html).toContain('href="https://example.com"');
 	});
+
+	const links = (source: string) => {
+		const root = document.createElement("div");
+		root.innerHTML = renderMarkdown(source);
+		return [...root.querySelectorAll("a, area")].map((link) => [
+			link.getAttribute("target"),
+			link.getAttribute("rel")
+		]);
+	};
+
+	it.each([
+		"[docs](https://example.com/a)",
+		"<http://example.com>",
+		"See https://example.com.",
+		"[docs](//example.com/a)",
+		'<a href="HTTPS://example.com" target="_self" rel="opener">docs</a>',
+		'<a href="/\\example.com">docs</a>',
+		'<svg><a href="https://example.com"><text>docs</text></a></svg>',
+		'<svg><a xlink:href="https://example.com"><text>docs</text></a></svg>',
+		'<map><area href="https://example.com"></map>'
+	])("opens %s in a new tab, without telling the site about this app", (source) => {
+		expect(links(source)).toEqual([["_blank", "noopener noreferrer"]]);
+	});
+
+	it.each(["[a](/settings)", "[a](#part)", "[a](file.txt)", "[a](mailto:me@example.com)"])(
+		"leaves %s as it is",
+		(source) => {
+			expect(links(source)).toEqual([[null, null]]);
+		}
+	);
 });

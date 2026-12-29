@@ -31,6 +31,18 @@ const instance = new Marked({
 });
 instance.use(mathExtension);
 
+// A link to another site opens in a new tab, because leaving the page ends the replies in progress.
+// The site does not learn the address of this app. There is no DOM on the server, so no hooks either.
+if (DOMPurify.isSupported) {
+	DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+		const href = node.getAttribute("href") ?? node.getAttribute("xlink:href");
+		const url = href === null ? null : URL.parse(href, location.href);
+		if (!url || !/^https?:$/.test(url.protocol) || url.origin === location.origin) return;
+		node.setAttribute("target", "_blank");
+		node.setAttribute("rel", "noopener noreferrer");
+	});
+}
+
 /** Render markdown to sanitized HTML, with KaTeX math and code blocks. */
 export function renderMarkdown(source: string): string {
 	const html = instance.parse(source) as string;
