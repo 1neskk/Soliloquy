@@ -3,3 +3,12 @@ services:
     build: .
     ports:
       - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_PATH: /app/data/chat.db
+      PROVIDERS_CONFIG_PATH: ${PROVIDERS_CONFIG_PATH:-/app/config/providers.json}
+      PROVIDER_KEY_SECRET: ${PROVIDER_KEY_SECRET:-}
+    volumes:
+      - chat-data:/app/data
+
+volumes:
+  chat-data:
