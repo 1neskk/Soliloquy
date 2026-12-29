@@ -9,6 +9,7 @@ import type {
 	ToolCall,
 	ToolResult
 } from "../../domain/types";
+import { aborted } from "../abort";
 import type { Repositories } from "../db/repositories";
 import type { AnsweredCall, ChatProvider, ProviderEvent } from "../providers/types";
 import { toChatMessages } from "./history";
@@ -44,14 +45,6 @@ const LIMIT_REACHED: ToolResult = {
 	ok: false,
 	text: "Tool limit reached. Answer now with what you have."
 };
-
-/** Rejects when the user stops the reply, so a slow tool cannot keep it open. */
-function stopped(signal: AbortSignal): Promise<never> {
-	return new Promise((_, reject) => {
-		if (signal.aborted) reject(signal.reason);
-		else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-	});
-}
 
 /**
  * Run one chat turn. Provider lookup happens eagerly, before any row is
@@ -182,10 +175,11 @@ async function* streamRun(
 
 			const answered: AnsweredCall[] = [];
 			for (const call of calls) {
+				// A stopped reply does not wait for a slow tool.
 				const result =
 					round === MAX_TOOL_ROUNDS
 						? LIMIT_REACHED
-						: await Promise.race([runTool(tools, call, signal), stopped(signal)]);
+						: await Promise.race([runTool(tools, call, signal), aborted(signal)]);
 				call.result = result;
 				answered.push({ id: call.id, name: call.name, arguments: call.arguments, result });
 				yield { type: "tool_result", id: call.id, result };
