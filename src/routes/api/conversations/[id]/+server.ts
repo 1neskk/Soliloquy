@@ -13,3 +13,13 @@ export function GET({ params }: { params: { id: string } }) {
 		messages: repos.messages.listByConversation(conversation.id)
 	});
 }
+
+export function DELETE({ params }: { params: { id: string } }) {
+	const deleted = createRepositories(getDatabase()).conversations.delete(
+		asConversationId(params.id)
+	);
+	if (!deleted) {
+		return Response.json({ error: "Conversation not found" }, { status: 404 });
+	}
+	return new Response(null, { status: 204 });
+}
