@@ -1,4 +1,6 @@
-# llm-chat
+# Soliloquy
+
+(/səˈlɪl.ə.kwi, soʊˈlɪl.oʊ-/, from Latin solus 'alone' and loqui 'to speak')
 
 A personal chat interface for one user. It streams replies, keeps conversation history in SQLite, and talks to local and cloud model providers through one provider abstraction. It runs in Docker and serves only through the tailnet. There is no app auth. The tailnet is the only gate.
 
