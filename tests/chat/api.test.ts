@@ -12,7 +12,10 @@ import {
 	GET as listConversations,
 	POST as createConversation
 } from "../../src/routes/api/conversations/+server";
-import { GET as getConversation } from "../../src/routes/api/conversations/[id]/+server";
+import {
+	DELETE as deleteConversation,
+	GET as getConversation
+} from "../../src/routes/api/conversations/[id]/+server";
 import { POST as postMessage } from "../../src/routes/api/conversations/[id]/messages/+server";
 import { GET as listModels } from "../../src/routes/api/models/+server";
 
@@ -147,6 +150,53 @@ describe("conversation endpoints", () => {
 			params: { id: "missing" }
 		});
 		expect(posted.status).toBe(404);
+	});
+});
+
+describe("DELETE /api/conversations/[id]", () => {
+	it("removes the conversation and its messages and leaves others alone", async () => {
+		const target = await makeConversation();
+		const other = await makeConversation();
+		for (const { id } of [target, other]) {
+			const response = await postMessage({
+				request: jsonRequest({ content: "Say hello" }),
+				params: { id }
+			});
+			await response.text();
+		}
+
+		expect(deleteConversation({ params: { id: target.id } }).status).toBe(204);
+
+		expect(getConversation({ params: { id: target.id } }).status).toBe(404);
+		const listed = (await listConversations().json()) as { id: string }[];
+		expect(listed.map((entry) => entry.id)).toEqual([other.id]);
+		const { messages } = createRepositories(db);
+		expect(messages.listByConversation(asConversationId(target.id))).toEqual([]);
+		expect(messages.listByConversation(asConversationId(other.id))).toHaveLength(2);
+	});
+
+	it("returns 404 for a missing or already deleted conversation", async () => {
+		const { id } = await makeConversation();
+		expect(deleteConversation({ params: { id: "missing" } }).status).toBe(404);
+		expect(deleteConversation({ params: { id } }).status).toBe(204);
+		expect(deleteConversation({ params: { id } }).status).toBe(404);
+	});
+
+	it("deletes during a run without breaking the stream or restoring rows", async () => {
+		const { id } = await makeConversation();
+		const response = await postMessage({
+			request: jsonRequest({ content: "Say hello" }),
+			params: { id }
+		});
+
+		expect(deleteConversation({ params: { id } }).status).toBe(204);
+
+		const events = await readSseEvents(response);
+		expect(events.at(-1)?.type).toBe("done");
+		expect(getConversation({ params: { id } }).status).toBe(404);
+		expect(
+			createRepositories(db).messages.listByConversation(asConversationId(id))
+		).toEqual([]);
 	});
 });
 

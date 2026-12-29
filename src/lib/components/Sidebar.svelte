@@ -6,12 +6,15 @@
 		open: boolean;
 		conversations: Conversation[];
 		activeId: ConversationId | null;
+		error: string | null;
 		onSelect: (id: ConversationId) => void;
+		onDelete: (conversation: Conversation) => Promise<boolean>;
 		onNewChat: () => void;
 		onClose: () => void;
 	}
 
-	let { open, conversations, activeId, onSelect, onNewChat, onClose }: Props = $props();
+	let { open, conversations, activeId, error, onSelect, onDelete, onNewChat, onClose }: Props =
+		$props();
 
 	let drawerEl: HTMLElement | undefined = $state();
 
@@ -49,11 +52,17 @@
 		}
 	}
 
+	function focusFirst() {
+		drawerEl?.querySelector<HTMLElement>("button")?.focus();
+	}
+
+	async function handleDelete(conversation: Conversation) {
+		// The focused delete button leaves the page with its row.
+		if (await onDelete(conversation)) focusFirst();
+	}
+
 	$effect(() => {
-		if (open && drawerEl) {
-			const first = drawerEl.querySelector<HTMLElement>("button");
-			first?.focus();
-		}
+		if (open) focusFirst();
 	});
 </script>
 
@@ -78,16 +87,28 @@
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
 		New chat
 	</button>
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+	{/if}
 	<nav class="conv-list" aria-label="Conversations">
 		{#each conversations as conversation (conversation.id)}
-			<button
-				class="conv-item {conversation.id === activeId ? 'active' : ''}"
-				aria-current={conversation.id === activeId ? "true" : undefined}
-				onclick={() => onSelect(conversation.id)}
-			>
-				<div class="title">{conversation.title}</div>
-				<div class="when">{relativeTime(conversation.updatedAt)}</div>
-			</button>
+			<div class="conv-row {conversation.id === activeId ? 'active' : ''}">
+				<button
+					class="conv-item"
+					aria-current={conversation.id === activeId ? "true" : undefined}
+					onclick={() => onSelect(conversation.id)}
+				>
+					<div class="title">{conversation.title}</div>
+					<div class="when">{relativeTime(conversation.updatedAt)}</div>
+				</button>
+				<button
+					class="icon-btn delete"
+					aria-label="Delete {conversation.title}"
+					onclick={() => void handleDelete(conversation)}
+				>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+				</button>
+			</div>
 		{/each}
 	</nav>
 	<footer>
@@ -162,19 +183,39 @@
 		min-height: 0;
 	}
 
-	.conv-item {
-		text-align: left;
-		padding: 10px 12px;
+	.error {
+		margin: 0;
+		padding: 0 12px;
+		font-size: 13px;
+		overflow-wrap: anywhere;
+	}
+
+	.conv-row {
+		display: flex;
+		align-items: center;
+		flex: none;
 		border-radius: 10px;
 		transition: background 150ms ease;
 	}
 
-	.conv-item:hover {
+	.conv-row:hover {
 		background: var(--surface-2);
 	}
 
-	.conv-item.active {
+	.conv-row.active {
 		background: var(--surface-2);
+	}
+
+	.conv-item {
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+		padding: 10px 12px;
+	}
+
+	.delete {
+		flex: none;
+		margin-right: 8px;
 	}
 
 	.conv-item .title {

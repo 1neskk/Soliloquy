@@ -273,6 +273,14 @@ export function createRepositories(db: AppDatabase) {
 					.set({ updatedAt: new Date(next).toISOString() })
 					.where(eq(conversations.id, id))
 					.run();
+			},
+
+			delete(id: ConversationId): boolean {
+				return db.transaction((tx) => {
+					tx.delete(messages).where(eq(messages.conversationId, id)).run();
+					const result = tx.delete(conversations).where(eq(conversations.id, id)).run();
+					return result.changes > 0;
+				});
 			}
 		},
 
