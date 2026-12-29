@@ -64,11 +64,16 @@ export function closeDatabase(db: AppDatabase): void {
 	db.$client.close();
 }
 
-let singleton: AppDatabase | null = null;
+const databases = new Map<string, AppDatabase>();
 
 export function getDatabase(
 	path: string = process.env.DATABASE_PATH ?? "./data/chat.db"
 ): AppDatabase {
-	singleton ??= createDatabase(path);
-	return singleton;
+	const key = resolve(path);
+	let db = databases.get(key);
+	if (!db) {
+		db = createDatabase(path);
+		databases.set(key, db);
+	}
+	return db;
 }
