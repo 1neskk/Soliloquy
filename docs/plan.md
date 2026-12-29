@@ -16,6 +16,7 @@ You answered these questions on 2026-12-27.
 - Access control. No app auth. The tailnet is the only gate.
 - Added on 2026-12-27. Provider settings UI in v1. Add, edit, disable, and test providers from the app. The config file seeds the database on first startup only.
 - Added on 2026-12-27. LaTeX rendering in v1. Inline math with `$...$` and display math with `$$...$$`.
+- Added on 2026-12-27. Design direction. Clean and minimal. Monochrome, Inter, glass chrome, both themes with a manual toggle. See `docs/design.md`.
 
 ## Assumptions you can veto
 
@@ -29,7 +30,7 @@ Change any of these before PR-0 starts. Each one is reversible.
 - API keys are encrypted at rest with AES-256-GCM. The encryption key comes from the `PROVIDER_KEY_SECRET` environment variable, a base64 encoded 32 byte value. The server never returns a key to the client. The settings UI shows a masked key and only replaces it when you type a new one. Startup fails with a clear error when the variable is missing.
 - Streaming uses HTTP. The server proxies provider server-sent events to the browser. No WebSocket.
 - Markdown uses `marked` with DOMPurify sanitization. Code highlighting uses `highlight.js`, loaded lazily. LaTeX uses KaTeX through a `marked` extension. `marked` has no math support out of the box. MathJax is rejected for v1 because KaTeX renders faster and ships less code.
-- Dark mode follows the system preference.
+- Theme. Light and dark, both designed, with a manual toggle. First visit follows the system preference. The choice persists. See `docs/design.md`.
 
 ## Principles behind the choices
 
@@ -188,7 +189,7 @@ The order is linear on purpose. One user, one repo, no parallel branches to reco
 ## PR-0. Scaffold
 
 - [ ] Depends on. Nothing.
-- [ ] Files. `package.json`, `svelte.config.js`, `src/app.css`, `src/routes/+page.svelte`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`.
+- [ ] Files. `package.json`, `svelte.config.js`, `src/app.css`, `src/routes/+layout.svelte`, `src/routes/+page.svelte`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`.
 - [ ] One change. A SvelteKit app that builds, typechecks, lints, and runs in Docker. The page shows a static shell with the app title.
 - [ ] Result you see. `docker compose up` serves the shell on `http://127.0.0.1:3000`. `pnpm check`, `pnpm lint`, and `pnpm test` pass.
 - [ ] Verification. Unit. A smoke test asserts the health endpoint returns `200`. Live. `curl` the health endpoint inside a fresh container. Perf. Record the baseline. Measure initial HTML transfer time with `curl -w` against the container and write the number in the PR body. Later PRs compare against this baseline.
