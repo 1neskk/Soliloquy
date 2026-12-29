@@ -143,7 +143,7 @@ function decodeText(body: Buffer, contentType: string): string {
 }
 
 export interface Page {
-	/** Where the redirects ended. */
+	/** Where the redirects ended, without a fragment. */
 	url: string;
 	/** Empty for a page without one. */
 	title: string;
@@ -159,6 +159,7 @@ async function toPage(url: URL, response: IncomingMessage): Promise<Page> {
 		throw new Error(`The address leads to ${type || "a file of unknown type"}, which is not text.`);
 	}
 	const text = decodeText(await readBody(response), contentType);
+	url.hash = "";
 	return { url: url.href, ...(HTML_TYPE.test(type) ? toText(text) : { title: "", text: text.trim() }) };
 }
 

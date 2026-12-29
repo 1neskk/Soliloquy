@@ -171,7 +171,7 @@ describe("readPage", () => {
 	it("connects to the address from the gate and asks for the page by its name", async () => {
 		handle = answer("text/html; charset=utf-8", "<title>Cats</title><p>One cat.</p>");
 		expect(await read("/a?b=c#part")).toEqual({
-			url: `${origin}/a?b=c#part`,
+			url: `${origin}/a?b=c`,
 			title: "Cats",
 			text: "One cat."
 		});

@@ -80,9 +80,17 @@ export interface ToolRequest {
 	arguments: string;
 }
 
+/** A page that a tool found or opened. The address is http or https, checked on the server. */
+export interface Source {
+	title: string;
+	url: string;
+}
+
 export interface ToolResult {
 	ok: boolean;
 	text: string;
+	/** Only for web tools. */
+	sources?: Source[];
 }
 
 export interface ToolCall extends ToolRequest {

@@ -1,14 +1,14 @@
 const MAX_PART_LENGTH = 1200;
 
 /**
- * Cuts a text into parts for the search. A part ends after a paragraph if it can, or else after a
- * word. The parts joined together are the exact text.
+ * Cuts a text into parts, by default of the length that suits the search. A part ends after a
+ * paragraph if it can, or else after a word. The parts joined together are the exact text.
  */
-export function splitText(text: string): string[] {
+export function splitText(text: string, maxLength = MAX_PART_LENGTH): string[] {
 	const parts: string[] = [];
 	let rest = text;
-	while (rest.length > MAX_PART_LENGTH) {
-		const end = cutPosition(rest.slice(0, MAX_PART_LENGTH));
+	while (rest.length > maxLength) {
+		const end = cutPosition(rest.slice(0, maxLength));
 		parts.push(rest.slice(0, end));
 		rest = rest.slice(end);
 	}
