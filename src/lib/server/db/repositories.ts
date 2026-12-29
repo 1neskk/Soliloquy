@@ -10,6 +10,7 @@ import type {
 	Provider,
 	ProviderId,
 	ProviderInput,
+	ProviderKind,
 	ProviderSummary,
 	Role
 } from "../../domain/types";
@@ -18,7 +19,7 @@ import {
 	asMessageId,
 	asProviderId
 } from "../../domain/types";
-import { encryptKey } from "../crypto";
+import { decryptKey, encryptKey } from "../crypto";
 import type { AppDatabase } from "./client";
 import { conversations, messages, providers } from "./schema";
 
@@ -30,6 +31,14 @@ export interface CreateConversationInput {
 	title: string;
 	model: ModelRef;
 	systemPrompt: string;
+}
+
+export interface RuntimeProvider {
+	id: ProviderId;
+	name: string;
+	kind: ProviderKind;
+	baseUrl: string;
+	apiKey: string | null;
 }
 
 export interface AppendMessageInput {
@@ -129,6 +138,36 @@ export function createRepositories(db: AppDatabase) {
 				return row ? toProviderSummary(row) : null;
 			},
 
+			listRuntime(): RuntimeProvider[] {
+				return db
+					.select()
+					.from(providers)
+					.where(eq(providers.enabled, true))
+					.orderBy(asc(providers.createdAt), sql`rowid ASC`)
+					.all()
+					.map((row) => {
+						let apiKey: string | null = null;
+						if (row.encryptedKey !== null || row.keyIv !== null) {
+							if (row.encryptedKey === null || row.keyIv === null) {
+								throw new Error(
+									`Provider ${row.id} has an incomplete encrypted key`
+								);
+							}
+							apiKey = decryptKey({
+								ciphertext: row.encryptedKey,
+								iv: row.keyIv
+							});
+						}
+						return {
+							id: asProviderId(row.id),
+							name: row.name,
+							kind: row.kind as ProviderKind,
+							baseUrl: row.baseUrl,
+							apiKey
+						};
+					});
+			},
+
 			update(id: ProviderId, input: ProviderInput): ProviderSummary | null {
 				const existing = db
 					.select()
@@ -211,9 +250,15 @@ export function createRepositories(db: AppDatabase) {
 				if (!existing) {
 					return;
 				}
+				// Strictly newer than every conversation, not just this one, so a
+				// touch always moves the conversation to the front of list().
+				const globalMax = db.$client
+					.prepare("SELECT MAX(updated_at) AS max FROM conversations")
+					.get() as { max: string | null };
 				const next = Math.max(
 					Date.now(),
-					new Date(existing.updatedAt).getTime() + 1
+					new Date(existing.updatedAt).getTime() + 1,
+					globalMax.max ? new Date(globalMax.max).getTime() + 1 : 0
 				);
 				db.update(conversations)
 					.set({ updatedAt: new Date(next).toISOString() })
