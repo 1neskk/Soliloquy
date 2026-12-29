@@ -303,9 +303,12 @@ export function createRepositories(db: AppDatabase) {
 					.map(toMessage);
 			},
 
-			updateStatus(id: MessageId, status: MessageStatus): void {
+			update(
+				id: MessageId,
+				input: { content: string; status: MessageStatus }
+			): void {
 				db.update(messages)
-					.set({ status })
+					.set({ content: input.content, status: input.status })
 					.where(eq(messages.id, id))
 					.run();
 			}
