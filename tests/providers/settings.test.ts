@@ -20,6 +20,7 @@ import {
 } from "../../src/routes/api/providers/+server";
 import {
 	DELETE as deleteProvider,
+	PATCH as setPermission,
 	PUT as updateProvider
 } from "../../src/routes/api/providers/[id]/+server";
 import { POST as testProvider } from "../../src/routes/api/providers/[id]/test/+server";
@@ -160,6 +161,39 @@ describe("provider settings API", () => {
 			.listRuntime()
 			.find((entry) => entry.id === created.id);
 		expect(runtime?.apiKey).toBe(NEW_KEY);
+	});
+
+	it("lets a provider read documents only through its own endpoint", async () => {
+		const created = await createViaApi(
+			defaultInput({ readsDocuments: true } as Partial<ProviderInput>)
+		);
+		expect(created.readsDocuments).toBe(false);
+		const stored = () => createRepositories(db).providers.get(created.id)?.readsDocuments;
+		const permit = async (body: unknown, id: string = created.id) =>
+			readJson(await setPermission({ request: jsonRequest("PATCH", body), params: { id } }));
+		const save = (extra: object) =>
+			updateProvider({
+				request: jsonRequest("PUT", { ...defaultInput({ name: "renamed", apiKey: "" }), ...extra }),
+				params: { id: created.id }
+			});
+
+		await save({ readsDocuments: true });
+		expect(stored()).toBe(false);
+
+		const permitted = await permit({ readsDocuments: true });
+		expect(permitted).toMatchObject({
+			status: 200,
+			body: { id: created.id, name: "renamed", hasKey: true, readsDocuments: true }
+		});
+		await save({ readsDocuments: false });
+		expect(stored()).toBe(true);
+
+		await permit({ readsDocuments: false });
+		expect(stored()).toBe(false);
+
+		expect((await permit({})).status).toBe(400);
+		expect((await permit({ readsDocuments: "yes" })).status).toBe(400);
+		expect((await permit({ readsDocuments: true }, "missing")).status).toBe(404);
 	});
 
 	it("removes a disabled provider from the chat registry", async () => {

@@ -88,6 +88,7 @@ describe("chat run first-token latency", () => {
 				conversation,
 				content: "Say hello",
 				model: { providerId: provider!.id, modelId: "mock-model" },
+				tools: [],
 				signal: new AbortController().signal
 			})[Symbol.asyncIterator]();
 			const first = await iterator.next();

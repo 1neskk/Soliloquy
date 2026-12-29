@@ -1,7 +1,10 @@
-import type { ModelInfo, StreamEvent } from "../../domain/types";
+import { randomUUID } from "node:crypto";
+import { parseArguments } from "../../chat/tool-calls";
+import type { ModelInfo, ToolRequest } from "../../domain/types";
 import { startMeter } from "./meter";
 import { parseModels } from "./models";
-import type { ChatProvider, ChatRequest, ProviderConfig } from "./types";
+import type { ChatMessage, ChatProvider, ChatRequest, ProviderConfig, ProviderEvent } from "./types";
+import { failedRequest } from "./wire";
 
 interface Usage {
 	totalTokens: number;
@@ -30,6 +33,103 @@ function isText(value: unknown): value is string {
 	return typeof value === "string" && value !== "";
 }
 
+function toRecord(value: unknown): Record<string, unknown> {
+	return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+function toList(value: unknown): Record<string, unknown>[] {
+	return Array.isArray(value) ? value.map(toRecord) : [];
+}
+
+interface PartialCall extends ToolRequest {
+	index: unknown;
+}
+
+/**
+ * Adds one streamed piece to the call it belongs to. Some servers leave out the index or the id.
+ * Others send index 0 for every call, so a name with a new id starts a call too.
+ */
+function addCallPiece(calls: PartialCall[], piece: Record<string, unknown>): void {
+	const fn = toRecord(piece.function);
+	const id = isText(piece.id) ? piece.id : "";
+	const name = isText(fn.name) ? fn.name : "";
+	const hasIndex = typeof piece.index === "number";
+	let call = hasIndex ? calls.findLast((entry) => entry.index === piece.index) : calls.at(-1);
+	if (!call || (name && (id && call.id ? id !== call.id : !hasIndex))) {
+		call = { index: piece.index, id: "", name: "", arguments: "" };
+		calls.push(call);
+	}
+	call.id ||= id;
+	call.name ||= name;
+	if (isText(fn.arguments)) call.arguments += fn.arguments;
+}
+
+/** What the server streamed as reasoning, under the names it used. It wants this back with the results. */
+interface Reasoning {
+	reasoning_details?: Record<string, unknown>[];
+	reasoning_content?: string;
+	reasoning?: string;
+}
+
+function addReasoning(reasoning: Reasoning, delta: Record<string, unknown>): void {
+	for (const field of ["reasoning_content", "reasoning"] as const) {
+		const text = delta[field];
+		if (isText(text)) reasoning[field] = (reasoning[field] ?? "") + text;
+	}
+	for (const piece of toList(delta.reasoning_details)) {
+		addDetail((reasoning.reasoning_details ??= []), piece);
+	}
+}
+
+/** Pieces with the same index and type are one detail. Its text grows, the other fields stay. */
+function addDetail(details: Record<string, unknown>[], piece: Record<string, unknown>): void {
+	const detail = details.findLast(
+		(entry) =>
+			entry.index === piece.index &&
+			entry.type === piece.type &&
+			(!entry.id || !piece.id || entry.id === piece.id)
+	);
+	if (!detail) {
+		details.push({ ...piece });
+		return;
+	}
+	for (const [field, value] of Object.entries(piece)) {
+		if (value === null || value === "") continue;
+		const grows = ["text", "summary", "data"].includes(field) && isText(detail[field]);
+		detail[field] = grows ? `${detail[field]}${value}` : value;
+	}
+}
+
+function toWire(message: ChatMessage): Record<string, unknown>[] {
+	if (message.role === "user" || !message.calls) {
+		return [{ role: message.role, content: message.content }];
+	}
+	const reasoning = (message.echo ?? {}) as Reasoning;
+	return [
+		{
+			role: "assistant",
+			content: message.content.trim() ? message.content : null,
+			...(reasoning.reasoning_details
+				? { reasoning_details: reasoning.reasoning_details }
+				: reasoning),
+			tool_calls: message.calls.map((call) => ({
+				id: call.id,
+				type: "function",
+				function: {
+					name: call.name,
+					// Servers refuse broken JSON when it comes back.
+					arguments: parseArguments(call.arguments) ? call.arguments : "{}"
+				}
+			}))
+		},
+		...message.calls.map((call) => ({
+			role: "tool",
+			tool_call_id: call.id,
+			content: call.result.text
+		}))
+	];
+}
+
 export function createOpenAiProvider(
 	config: ProviderConfig,
 	fetchFn: typeof fetch = fetch
@@ -53,10 +153,10 @@ export function createOpenAiProvider(
 			return parseModels(await response.text());
 		},
 
-		async *streamChat(request: ChatRequest): AsyncIterable<StreamEvent> {
+		async *streamChat(request: ChatRequest): AsyncIterable<ProviderEvent> {
 			const messages = [
-				...(request.systemPrompt ? [{ role: "system" as const, content: request.systemPrompt }] : []),
-				...request.messages
+				...(request.systemPrompt ? [{ role: "system", content: request.systemPrompt }] : []),
+				...request.messages.flatMap(toWire)
 			];
 
 			const meter = startMeter();
@@ -68,6 +168,14 @@ export function createOpenAiProvider(
 					body: JSON.stringify({
 						model: request.modelId,
 						messages,
+						...(request.tools?.length
+							? {
+									tools: request.tools.map(({ name, description, inputSchema }) => ({
+										type: "function",
+										function: { name, description, parameters: inputSchema }
+									}))
+								}
+							: {}),
 						stream: true,
 						stream_options: { include_usage: true }
 					}),
@@ -85,11 +193,7 @@ export function createOpenAiProvider(
 			}
 
 			if (!response.ok) {
-				const body = await response.text().catch(() => "");
-				yield {
-					type: "error",
-					message: `Provider request failed with status ${response.status}: ${body.slice(0, 200)}`
-				};
+				yield await failedRequest(response);
 				return;
 			}
 			if (!response.body) {
@@ -102,14 +206,30 @@ export function createOpenAiProvider(
 			let buffer = "";
 			let stopped = false;
 			let reasoningStreamed = false;
+			const calls: PartialCall[] = [];
+			const reasoning: Reasoning = {};
 
-			const handleLine = function* (line: string): Generator<StreamEvent, boolean> {
+			const requestedCalls = function* (): Generator<ProviderEvent> {
+				if (calls.length === 0) return;
+				yield {
+					type: "tool_calls",
+					calls: calls.map((call) => ({
+						id: call.id || randomUUID(),
+						name: call.name,
+						arguments: call.arguments
+					})),
+					echo: reasoning
+				};
+			};
+
+			const handleLine = function* (line: string): Generator<ProviderEvent, boolean> {
 				const trimmed = line.replace(/\r$/, "");
 				if (!trimmed.startsWith("data:")) {
 					return false;
 				}
 				const payload = trimmed.slice(5).trim();
 				if (payload === "[DONE]") {
+					yield* requestedCalls();
 					yield { type: "done", stats: meter.read({ contextTokens: null, outputTokens: null }) };
 					return true;
 				}
@@ -125,23 +245,25 @@ export function createOpenAiProvider(
 					return true;
 				}
 				const record = chunk as Record<string, unknown>;
-				const choices = Array.isArray(record.choices) ? record.choices : [];
-				const first = choices[0] as Record<string, unknown> | undefined;
-				const delta = first && typeof first.delta === "object" && first.delta !== null
-					? (first.delta as Record<string, unknown>)
-					: undefined;
-				if (isText(delta?.reasoning_content) || isText(delta?.reasoning)) {
+				const delta = toRecord(toList(record.choices)[0]?.delta);
+				addReasoning(reasoning, delta);
+				if (isText(delta.reasoning_content) || isText(delta.reasoning)) {
 					reasoningStreamed = true;
 					meter.output();
 				}
-				if (isText(delta?.content)) {
+				if (isText(delta.content)) {
 					meter.output();
 					yield { type: "token", text: delta.content };
+				}
+				for (const piece of toList(delta.tool_calls)) {
+					meter.output();
+					addCallPiece(calls, piece);
 				}
 				const usage = toUsage(record.usage);
 				if (usage) {
 					// Hidden reasoning ran before the first output, outside the time the speed covers.
 					const hiddenTokens = reasoningStreamed ? 0 : usage.reasoningTokens;
+					yield* requestedCalls();
 					yield {
 						type: "done",
 						stats: meter.read({
@@ -154,7 +276,7 @@ export function createOpenAiProvider(
 				return false;
 			};
 
-			const processBuffer = function* (final: boolean): Generator<StreamEvent, boolean> {
+			const processBuffer = function* (final: boolean): Generator<ProviderEvent, boolean> {
 				while (!stopped) {
 					const newline = buffer.indexOf("\n");
 					if (newline === -1) {
@@ -193,6 +315,8 @@ export function createOpenAiProvider(
 					buffer += decoder.decode();
 					yield* processBuffer(true);
 				}
+				// Some servers close the stream without an end marker.
+				if (!stopped && !request.signal?.aborted) yield* requestedCalls();
 			} catch (error) {
 				if (request.signal?.aborted) {
 					return;

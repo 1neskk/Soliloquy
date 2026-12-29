@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { StreamEvent } from "../../src/lib/domain/types";
 import { asProviderId } from "../../src/lib/domain/types";
 import { createOpenAiProvider } from "../../src/lib/server/providers/openai";
-import type { ProviderConfig } from "../../src/lib/server/providers/types";
+import type { ProviderConfig, ProviderEvent } from "../../src/lib/server/providers/types";
 
 const config: ProviderConfig = {
 	id: asProviderId("perf-provider"),
@@ -67,7 +66,7 @@ describe("OpenAI provider stream performance", () => {
 			lastTick = now;
 		}, 10);
 
-		const events: StreamEvent[] = [];
+		const events: ProviderEvent[] = [];
 		try {
 			for await (const event of provider.streamChat({
 				modelId: "perf-model",

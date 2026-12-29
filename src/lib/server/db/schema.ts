@@ -1,5 +1,5 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import type { ReplyStats } from "../../domain/types";
+import type { ReplyStats, ToolCall } from "../../domain/types";
 
 export const providers = sqliteTable("providers", {
 	id: text("id").primaryKey(),
@@ -9,6 +9,7 @@ export const providers = sqliteTable("providers", {
 	enabled: integer("enabled", { mode: "boolean" }).notNull(),
 	encryptedKey: text("encrypted_key"),
 	keyIv: text("key_iv"),
+	readsDocuments: integer("reads_documents", { mode: "boolean" }).notNull().default(false),
 	createdAt: text("created_at").notNull(),
 	updatedAt: text("updated_at").notNull()
 });
@@ -33,7 +34,15 @@ export const messages = sqliteTable("messages", {
 	status: text("status").notNull(),
 	createdAt: text("created_at").notNull(),
 	stats: text("stats", { mode: "json" }).$type<ReplyStats>(),
+	toolCalls: text("tool_calls", { mode: "json" }).$type<ToolCall[]>(),
 	seq: integer("seq").primaryKey({ autoIncrement: true })
+});
+
+export const documents = sqliteTable("documents", {
+	name: text("name").primaryKey(),
+	size: integer("size").notNull(),
+	parts: integer("parts").notNull(),
+	createdAt: text("created_at").notNull()
 });
 
 export const suggestions = sqliteTable("suggestions", {
@@ -42,4 +51,4 @@ export const suggestions = sqliteTable("suggestions", {
 	attemptedAt: text("attempted_at").notNull()
 });
 
-export const schema = { providers, conversations, messages, suggestions };
+export const schema = { providers, conversations, messages, documents, suggestions };

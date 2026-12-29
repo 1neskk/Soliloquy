@@ -13,7 +13,8 @@ import type {
 	ProviderKind,
 	ProviderSummary,
 	ReplyStats,
-	Role
+	Role,
+	ToolCall
 } from "../../domain/types";
 import {
 	asConversationId,
@@ -22,6 +23,7 @@ import {
 } from "../../domain/types";
 import { decryptKey, encryptKey } from "../crypto";
 import type { AppDatabase } from "./client";
+import { createDocumentRepository } from "./documents";
 import { conversations, messages, providers, suggestions } from "./schema";
 
 type ProviderRow = typeof providers.$inferSelect;
@@ -61,14 +63,15 @@ function toProvider(row: ProviderRow): Provider {
 		baseUrl: row.baseUrl,
 		enabled: row.enabled,
 		hasKey: row.encryptedKey !== null,
+		readsDocuments: row.readsDocuments,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt
 	};
 }
 
 function toProviderSummary(row: ProviderRow): ProviderSummary {
-	const { id, name, kind, baseUrl, enabled, hasKey } = toProvider(row);
-	return { id, name, kind, baseUrl, enabled, hasKey };
+	const { id, name, kind, baseUrl, enabled, hasKey, readsDocuments } = toProvider(row);
+	return { id, name, kind, baseUrl, enabled, hasKey, readsDocuments };
 }
 
 function toRuntime(row: ProviderRow): RuntimeProvider {
@@ -117,7 +120,8 @@ function toMessage(row: MessageRow): Message {
 				: null,
 		status: row.status as MessageStatus,
 		createdAt: row.createdAt,
-		stats: row.stats
+		stats: row.stats,
+		toolCalls: row.toolCalls ?? []
 	};
 }
 
@@ -135,6 +139,7 @@ export function createRepositories(db: AppDatabase) {
 					enabled: input.enabled,
 					encryptedKey: encrypted?.ciphertext ?? null,
 					keyIv: encrypted?.iv ?? null,
+					readsDocuments: false,
 					createdAt: now,
 					updatedAt: now
 				};
@@ -206,6 +211,17 @@ export function createRepositories(db: AppDatabase) {
 						keyIv,
 						updatedAt: nowIso()
 					})
+					.where(eq(providers.id, id))
+					.returning()
+					.get();
+				return updated ? toProviderSummary(updated) : null;
+			},
+
+			/** The only way to change this. An edit with update() leaves it alone. */
+			setReadsDocuments(id: ProviderId, readsDocuments: boolean): ProviderSummary | null {
+				const updated = db
+					.update(providers)
+					.set({ readsDocuments })
 					.where(eq(providers.id, id))
 					.returning()
 					.get();
@@ -308,7 +324,8 @@ export function createRepositories(db: AppDatabase) {
 					model: input.model,
 					status: input.status,
 					createdAt: nowIso(),
-					stats: null
+					stats: null,
+					toolCalls: []
 				};
 				db.insert(messages)
 					.values({
@@ -338,14 +355,26 @@ export function createRepositories(db: AppDatabase) {
 
 			update(
 				id: MessageId,
-				input: { content: string; status: MessageStatus; stats: ReplyStats | null }
+				input: {
+					content: string;
+					status: MessageStatus;
+					stats: ReplyStats | null;
+					toolCalls: ToolCall[];
+				}
 			): void {
 				db.update(messages)
-					.set({ content: input.content, status: input.status, stats: input.stats })
+					.set({
+						content: input.content,
+						status: input.status,
+						stats: input.stats,
+						toolCalls: input.toolCalls
+					})
 					.where(eq(messages.id, id))
 					.run();
 			}
 		},
+
+		documents: createDocumentRepository(db),
 
 		suggestions: {
 			list(): string[] {

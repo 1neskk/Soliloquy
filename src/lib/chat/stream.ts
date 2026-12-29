@@ -9,6 +9,12 @@ export function isStreamEvent(value: unknown): value is StreamEvent {
 	if (event.type === "token") {
 		return typeof event.text === "string";
 	}
+	if (event.type === "tool_call") {
+		return typeof event.call === "object" && event.call !== null;
+	}
+	if (event.type === "tool_result") {
+		return typeof event.id === "string" && typeof event.result === "object" && event.result !== null;
+	}
 	if (event.type === "done") {
 		return typeof event.stats === "object" && event.stats !== null;
 	}
