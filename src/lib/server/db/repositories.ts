@@ -66,8 +66,8 @@ function toProvider(row: ProviderRow): Provider {
 }
 
 function toProviderSummary(row: ProviderRow): ProviderSummary {
-	const { createdAt: _createdAt, updatedAt: _updatedAt, ...summary } = toProvider(row);
-	return summary;
+	const { id, name, kind, baseUrl, enabled, hasKey } = toProvider(row);
+	return { id, name, kind, baseUrl, enabled, hasKey };
 }
 
 function toConversation(row: ConversationRow): Conversation {
