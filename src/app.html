@@ -10,6 +10,10 @@
 					document.documentElement.setAttribute("data-theme", savedTheme);
 				}
 			} catch {}
+			// Chromium paints SVG filters in backdrop-filter. Other browsers keep the plain blur.
+			if (/Chrome\//.test(navigator.userAgent)) {
+				document.documentElement.setAttribute("data-refract", "");
+			}
 		</script>
 		%sveltekit.head%
 	</head>

@@ -90,7 +90,7 @@
 </script>
 
 <main class="column">
-	<a class="back" href={resolve("/")}>← Back</a>
+	<a class="back glass" href={resolve("/")}>← Back</a>
 	<h1>Providers</h1>
 	{#if error}
 		<p class="error">{error}</p>
@@ -110,10 +110,10 @@
 	.column {
 		max-width: 720px;
 		margin: 0 auto;
-		padding: 24px 24px 48px;
+		padding: 16px 24px 48px;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 20px;
 	}
 
 	@media (max-width: 640px) {
@@ -123,17 +123,16 @@
 	}
 
 	.back {
-		color: var(--text-2);
+		align-self: flex-start;
+		padding: 9px 16px;
+		border-radius: 999px;
+		color: inherit;
 		text-decoration: none;
 		font-weight: 500;
 	}
 
-	.back:hover {
-		color: var(--text-1);
-	}
-
 	h1 {
-		font-size: 28px;
+		font-size: 30px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}

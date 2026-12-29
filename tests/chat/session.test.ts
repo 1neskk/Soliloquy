@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatSession, running } from "../../src/lib/chat/session.svelte";
+import { asConversationId, asProviderId, type StreamEvent } from "../../src/lib/domain/types";
+
+const model = { providerId: asProviderId("p"), modelId: "m" };
+
+interface OpenStream {
+	emit: (event: StreamEvent) => void;
+	end: () => void;
+	signal: AbortSignal;
+}
+
+/** Streams the fake server holds open, by conversation id. */
+let streams: Map<string, OpenStream>;
+let created: number;
+
+function fakeServer(url: string, init?: RequestInit): Promise<Response> {
+	if (url === "/api/conversations") {
+		created += 1;
+		return Promise.resolve(Response.json({ id: `c${created}`, title: "t", model }, { status: 201 }));
+	}
+	const id = url.split("/")[3];
+	const signal = init!.signal!;
+	const body = new ReadableStream<Uint8Array>({
+		start(controller) {
+			streams.set(id, {
+				emit: (event) =>
+					controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)),
+				end: () => controller.close(),
+				signal
+			});
+		}
+	});
+	return Promise.resolve(new Response(body));
+}
+
+function send(session: ChatSession, content: string) {
+	return session.send({ content, model, appendUser: true, onCreated: () => {} });
+}
+
+function finish(id: string, text: string) {
+	streams.get(id)!.emit({ type: "token", text });
+	streams.get(id)!.emit({ type: "done" });
+	streams.get(id)!.end();
+}
+
+beforeEach(() => {
+	streams = new Map();
+	created = 0;
+	vi.stubGlobal("fetch", fakeServer);
+	vi.stubGlobal("requestAnimationFrame", (run: () => void) => setTimeout(run, 0));
+	vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	running.clear();
+});
+
+describe("ChatSession", () => {
+	it("keeps a reply streaming while a new chat sends its own message", async () => {
+		const first = new ChatSession();
+		const firstDone = send(first, "one");
+		await vi.waitFor(() => expect(streams.has("c1")).toBe(true));
+
+		const second = new ChatSession();
+		const secondDone = send(second, "two");
+		await vi.waitFor(() => expect(streams.has("c2")).toBe(true));
+
+		expect(streams.get("c1")!.signal.aborted).toBe(false);
+		expect([...running.keys()]).toEqual(["c1", "c2"]);
+
+		finish("c2", "second reply");
+		await secondDone;
+		finish("c1", "first reply");
+		await firstDone;
+
+		expect(first.messages.map((m) => [m.content, m.status])).toEqual([
+			["one", "complete"],
+			["first reply", "complete"]
+		]);
+		expect(second.messages.map((m) => [m.content, m.status])).toEqual([
+			["two", "complete"],
+			["second reply", "complete"]
+		]);
+		expect(running.size).toBe(0);
+	});
+
+	it("stops only its own reply and keeps the partial text", async () => {
+		const stopped = new ChatSession(asConversationId("a"));
+		const other = new ChatSession(asConversationId("b"));
+		const stoppedDone = send(stopped, "one");
+		const otherDone = send(other, "two");
+		await vi.waitFor(() => expect(streams.size).toBe(2));
+		streams.get("a")!.emit({ type: "token", text: "partial" });
+		await vi.waitFor(() => expect(stopped.messages[1].content).toBe("partial"));
+
+		stopped.stop();
+		await stoppedDone;
+
+		expect(stopped.messages[1]).toMatchObject({ content: "partial", status: "aborted" });
+		expect([...running.keys()]).toEqual(["b"]);
+		finish("b", "done");
+		await otherDone;
+		expect(other.messages[1]).toMatchObject({ content: "done", status: "complete" });
+	});
+
+	it("leaves the running set when the provider fails", async () => {
+		const session = new ChatSession(asConversationId("a"));
+		const done = send(session, "one");
+		await vi.waitFor(() => expect(streams.has("a")).toBe(true));
+		streams.get("a")!.emit({ type: "error", message: "boom" });
+		streams.get("a")!.end();
+		await done;
+
+		expect(session.messages[1].status).toBe("error");
+		expect(session.streaming).toBe(false);
+		expect(running.size).toBe(0);
+	});
+});

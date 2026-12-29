@@ -5,37 +5,25 @@
 	import ChatView from "$lib/components/ChatView.svelte";
 	import Composer from "$lib/components/Composer.svelte";
 	import ModelPicker from "$lib/components/ModelPicker.svelte";
-	import {
-		asMessageId,
-		type Conversation,
-		type ConversationId,
-		type Message,
-		type ModelRef
-	} from "$lib/domain/types";
-	import type { ModelGroup } from "$lib/chat/types";
-	import { readStreamEvents } from "$lib/chat/stream";
+	import type { Conversation, ConversationId, Message, ModelRef } from "$lib/domain/types";
+	import type { DrawerMode, ModelGroup } from "$lib/chat/types";
+	import { ChatSession, running } from "$lib/chat/session.svelte";
 
-	type ChatPhase =
-		| { phase: "idle" }
-		| { phase: "streaming"; abort: AbortController }
-		| { phase: "error"; message: string };
-
-	let phase = $state<ChatPhase>({ phase: "idle" });
-	let messages: Message[] = $state([]);
+	/** The chat on screen. Others may still be streaming in `running`. */
+	let session = $state(new ChatSession());
 	let conversations: Conversation[] = $state([]);
 	let modelGroups: ModelGroup[] = $state([]);
 	let selectedModel: ModelRef | null = $state(null);
-	let activeConversationId: ConversationId | null = $state(null);
-	let drawerOpen = $state(false);
-	let deleteError: string | null = $state(null);
+	let drawer: DrawerMode = $state("closed");
+	let drawerError: string | null = $state(null);
 	let prefill: string | null = $state(null);
 	let isDark = $state(false);
 
 	let scrollEl: HTMLElement | undefined = $state();
 	let menuBtnEl: HTMLButtonElement | undefined = $state();
+	let dockHeight = $state(0);
 
-	const streaming = $derived(phase.phase === "streaming");
-	const isEmpty = $derived(messages.length === 0 && !activeConversationId);
+	const isEmpty = $derived(session.messages.length === 0 && !session.conversationId);
 
 	const suggestions = [
 		"Explain quantum entanglement in plain language",
@@ -44,9 +32,26 @@
 	];
 
 	function closeDrawer(returnFocus = true) {
-		drawerOpen = false;
-		deleteError = null;
+		drawer = "closed";
+		drawerError = null;
 		if (returnFocus) menuBtnEl?.focus();
+	}
+
+	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function peekDrawer(event: PointerEvent) {
+		// A tap also enters the button. It opens the drawer through click.
+		if (event.pointerType === "touch") return;
+		clearTimeout(leaveTimer);
+		if (drawer === "closed") drawer = "peek";
+	}
+
+	/** The delay forgives a pointer that cuts the corner between button and drawer. */
+	function leaveDrawer() {
+		clearTimeout(leaveTimer);
+		leaveTimer = setTimeout(() => {
+			if (drawer === "peek") closeDrawer(false);
+		}, 250);
 	}
 
 	function effectiveDark(): boolean {
@@ -96,60 +101,88 @@
 		}
 	});
 
-	function cancelStream() {
-		if (phase.phase === "streaming") {
-			phase.abort.abort();
-			phase = { phase: "idle" };
-		}
-	}
-
 	async function selectConversation(id: ConversationId) {
-		cancelStream();
+		// Read before the fetch. A reply that ends meanwhile is complete here, not in the response.
+		const live = running.get(id);
 		try {
 			const res = await fetch(`/api/conversations/${id}`);
 			if (!res.ok) return;
 			const data = (await res.json()) as { conversation: Conversation; messages: Message[] };
-			activeConversationId = data.conversation.id;
-			messages = data.messages;
+			session = live ?? new ChatSession(id, data.messages);
 			const model = data.conversation.model;
 			const available = modelGroups.some(
 				(group) =>
 					group.providerId === model.providerId && group.models.includes(model.modelId)
 			);
 			if (available) selectedModel = model;
-			await tick();
-			if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 		} finally {
 			closeDrawer();
 		}
 	}
 
-	function resetChat() {
-		cancelStream();
-		activeConversationId = null;
-		messages = [];
-	}
-
 	function newChat() {
-		resetChat();
+		session = new ChatSession();
 		closeDrawer();
 	}
 
 	async function deleteConversation(conversation: Conversation): Promise<boolean> {
 		if (!window.confirm(`Delete "${conversation.title}"? This can't be undone.`)) return false;
-		deleteError = null;
+		drawerError = null;
 		try {
 			const res = await fetch(`/api/conversations/${conversation.id}`, { method: "DELETE" });
 			// 404 means another tab already deleted it.
 			if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : "request failed";
-			deleteError = `Couldn't delete "${conversation.title}": ${reason}`;
+			drawerError = `Couldn't delete "${conversation.title}": ${reason}`;
 			return false;
 		}
+		running.get(conversation.id)?.stop();
 		conversations = conversations.filter((entry) => entry.id !== conversation.id);
-		if (conversation.id === activeConversationId) resetChat();
+		if (conversation.id === session.conversationId) session = new ChatSession();
 		return true;
+	}
+
+	async function renameConversation(conversation: Conversation, title: string): Promise<boolean> {
+		drawerError = null;
+		try {
+			const res = await fetch(`/api/conversations/${conversation.id}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ title })
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const renamed = (await res.json()) as Conversation;
+			conversations = conversations.map((entry) => (entry.id === renamed.id ? renamed : entry));
+			return true;
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : "request failed";
+			drawerError = `Couldn't rename "${conversation.title}": ${reason}`;
+			return false;
+		}
+	}
+
+	async function suggestTitle(
+		conversation: Conversation,
+		signal: AbortSignal
+	): Promise<string | null> {
+		drawerError = null;
+		try {
+			const res = await fetch(`/api/conversations/${conversation.id}/title`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ model: selectedModel }),
+				signal
+			});
+			const body = (await res.json()) as { title?: string; error?: string };
+			if (!body.title) throw new Error(body.error ?? `HTTP ${res.status}`);
+			return body.title;
+		} catch (error) {
+			if (signal.aborted) return null;
+			const reason = error instanceof Error ? error.message : "request failed";
+			drawerError = `Couldn't suggest a title: ${reason}`;
+			return null;
+		}
 	}
 
 	function nearBottom(): boolean {
@@ -161,118 +194,38 @@
 		if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
 	}
 
-	async function send(content: string, appendUser = true) {
-		if (phase.phase === "streaming" || !selectedModel) return;
-		const model = selectedModel;
-		const abort = new AbortController();
-		phase = { phase: "streaming", abort };
-
-		let conversationId = activeConversationId;
-		if (!conversationId) {
-			try {
-				const res = await fetch("/api/conversations", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ model, title: content.slice(0, 40) })
-				});
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const created = (await res.json()) as Conversation;
-				conversationId = created.id;
-				activeConversationId = conversationId;
-			} catch (error) {
-				phase = { phase: "error", message: error instanceof Error ? error.message : "Failed to create conversation" };
-				return;
-			}
-		}
-
-		const now = new Date().toISOString();
-		if (appendUser) {
-			messages.push({
-				id: asMessageId(crypto.randomUUID()),
-				conversationId,
-				role: "user",
-				content,
-				model,
-				status: "complete",
-				createdAt: now
-			});
-		}
-		messages.push({
-			id: asMessageId(crypto.randomUUID()),
-			conversationId,
-			role: "assistant",
-			content: "",
-			model,
-			status: "streaming",
-			createdAt: now
-		});
-		// Access through the $state proxy so mutations stay reactive.
-		const placeholder = messages[messages.length - 1];
-		await tick();
+	// A sent message or a different chat starts at the bottom.
+	$effect(() => {
+		void session.messages.length;
 		scrollToBottom();
+	});
 
-		let finished = false;
-		try {
-			const res = await fetch(`/api/conversations/${conversationId}/messages`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ content, model }),
-				signal: abort.signal
-			});
-			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			for await (const event of readStreamEvents(res, abort.signal)) {
-				if (event.type === "token") {
-					const shouldScroll = nearBottom();
-					placeholder.content += event.text;
-					if (shouldScroll) {
-						await tick();
-						scrollToBottom();
-					}
-				} else if (event.type === "done") {
-					finished = true;
-					placeholder.status = "complete";
-				} else if (event.type === "error") {
-					finished = true;
-					placeholder.status = "error";
-					phase = { phase: "error", message: event.message };
-				}
-			}
-			if (!finished) {
-				if (abort.signal.aborted) {
-					placeholder.status = "aborted";
-				} else {
-					placeholder.status = "complete";
-				}
-			}
-		} catch (error) {
-			if (abort.signal.aborted) {
-				placeholder.status = "aborted";
-			} else {
-				placeholder.status = "error";
-				phase = { phase: "error", message: error instanceof Error ? error.message : "Stream failed" };
-			}
-		}
+	// Follow the reply as it grows, unless the reader scrolled up. This runs
+	// before the DOM update, so it sees where the reader was.
+	$effect.pre(() => {
+		void session.messages.at(-1)?.content;
+		if (nearBottom()) void tick().then(scrollToBottom);
+	});
 
-		if (phase.phase === "streaming") {
-			phase = { phase: "idle" };
-		}
+	async function send(content: string, appendUser = true) {
+		if (!selectedModel) return;
+		await session.send({
+			content,
+			model: selectedModel,
+			appendUser,
+			onCreated: (created) => (conversations = [created, ...conversations])
+		});
 		await refreshConversations();
 	}
 
 	function retry(message: Message) {
-		const index = messages.indexOf(message);
+		const index = session.messages.indexOf(message);
 		if (index < 0) return;
 		// Drop the failed assistant message, resend the preceding user message.
-		const userMessage = [...messages.slice(0, index)].reverse().find((m) => m.role === "user");
+		const userMessage = session.messages.slice(0, index).findLast((m) => m.role === "user");
 		if (!userMessage) return;
-		messages = messages.filter((m) => m !== message);
+		session.messages = session.messages.filter((m) => m !== message);
 		void send(userMessage.content, false);
-	}
-
-	function stop() {
-		if (phase.phase === "streaming") {
-			phase.abort.abort();
-		}
 	}
 
 	function handleSuggestion(text: string) {
@@ -282,35 +235,38 @@
 
 <div class="app">
 	<header class="header">
-		<div class="header-inner">
-			<button
-				bind:this={menuBtnEl}
-				class="icon-pill glass"
-				aria-label="Open conversation history"
-				onclick={() => (drawerOpen = true)}
-			>
-				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-			</button>
-			<ModelPicker
-				groups={modelGroups}
-				selected={selectedModel}
-				onSelect={(model) => (selectedModel = model)}
-			/>
-			<div class="spacer"></div>
-			<button class="icon-pill glass" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
+		<!-- A sibling of the controls, because glass inside glass looks flat and the model menu is glass. -->
+		<div class="bar glass"></div>
+		<button
+			bind:this={menuBtnEl}
+			class="tool"
+			aria-label="Open conversation history"
+			onpointerenter={peekDrawer}
+			onpointerleave={leaveDrawer}
+			onclick={() => (drawer = "open")}
+		>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+		</button>
+		<ModelPicker
+			groups={modelGroups}
+			selected={selectedModel}
+			onSelect={(model) => (selectedModel = model)}
+		/>
+		<div class="tools">
+			<button class="tool" aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={toggleTheme}>
 				{#if isDark}
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
 				{:else}
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
 				{/if}
 			</button>
-			<a class="icon-pill glass" href={resolve("/settings")} aria-label="Settings">
+			<a class="tool" href={resolve("/settings")} aria-label="Settings">
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.09a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"/></svg>
 			</a>
 		</div>
 	</header>
 
-	<main bind:this={scrollEl} class="scroll">
+	<main bind:this={scrollEl} class="scroll {isEmpty ? '' : 'reading'}" style:--dock-height="{dockHeight}px">
 		<div class="column">
 			{#if modelGroups.length === 0}
 				<p class="no-models">No providers available. Add one in Settings.</p>
@@ -326,102 +282,143 @@
 					</div>
 				</div>
 			{:else}
-				<ChatView {messages} onRetry={retry} />
+				<ChatView messages={session.messages} onRetry={retry} />
 			{/if}
 		</div>
 	</main>
 
-	<div class="composer-zone">
-		<div class="column">
-			<Composer
-				streaming={streaming}
-				disabled={!selectedModel}
-				{prefill}
-				onSend={(content) => void send(content)}
-				onStop={stop}
-				onPrefillConsumed={() => (prefill = null)}
-			/>
-		</div>
+	<div bind:clientHeight={dockHeight} class="dock">
+		<Composer
+			streaming={session.streaming}
+			disabled={!selectedModel}
+			{prefill}
+			onSend={(content) => void send(content)}
+			onStop={() => session.stop()}
+			onPrefillConsumed={() => (prefill = null)}
+		/>
 	</div>
 
 	<Sidebar
-		open={drawerOpen}
+		mode={drawer}
 		{conversations}
-		activeId={activeConversationId}
-		error={deleteError}
+		activeId={session.conversationId}
+		error={drawerError}
+		titleModelId={selectedModel?.modelId ?? null}
 		onSelect={selectConversation}
 		onDelete={deleteConversation}
+		onRename={renameConversation}
+		onSuggestTitle={suggestTitle}
 		onNewChat={newChat}
+		onPin={() => (drawer = "open")}
+		onPointerEnter={() => clearTimeout(leaveTimer)}
+		onPointerLeave={leaveDrawer}
 		onClose={() => closeDrawer()}
 	/>
 </div>
 
 <style>
 	.app {
-		display: flex;
-		flex-direction: column;
+		position: relative;
 		height: 100dvh;
 	}
 
-	.header {
-		padding: 16px 0 8px;
+	/* The chrome floats over the scroller, so messages pass under the glass. */
+	.scroll {
+		height: 100%;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-gutter: stable both-edges;
+		padding: 72px 0 var(--dock-height);
+		scroll-padding: 80px 0 var(--dock-height);
 	}
 
-	.header-inner {
-		max-width: 720px;
-		margin: 0 auto;
-		padding: 0 16px;
+	.header,
+	.dock {
+		position: absolute;
+		z-index: 10;
+		pointer-events: none;
+	}
+
+	.header > :global(:not(.bar)),
+	.dock > :global(*) {
+		pointer-events: auto;
+	}
+
+	.header {
+		/* The controls sit on the bar but outside .glass, so they need its tint here. */
+		--surface-2: color-mix(in srgb, var(--text-1) 9%, transparent);
+
+		top: calc(12px + env(safe-area-inset-top, 0px));
+		inset-inline: 12px;
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 4px;
+		height: 52px;
+		padding: 0 6px;
 	}
 
-	.icon-pill {
+	.bar {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: 999px;
+	}
+
+	.dock {
+		bottom: 0;
+		inset-inline: 0;
+		max-width: 720px;
+		margin: 0 auto;
+		padding-inline: 8px;
+		padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+	}
+
+	.tool {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 999px;
 		flex: none;
+		width: 40px;
+		height: 40px;
+		border-radius: 999px;
 		color: inherit;
 		text-decoration: none;
+		transition: background 150ms ease;
 	}
 
-	.icon-pill svg {
+	.tool:hover {
+		background: var(--surface-2);
+	}
+
+	.tool svg {
 		width: 18px;
 		height: 18px;
 	}
 
-	.spacer {
-		flex: 1;
-	}
-
-	.scroll {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
+	.tools {
+		display: flex;
+		gap: 4px;
+		margin-left: auto;
 	}
 
 	.column {
+		min-height: 100%;
 		max-width: 720px;
 		margin: 0 auto;
-		padding: 0 24px;
-	}
-
-	@media (max-width: 640px) {
-		.column {
-			padding: 0 16px;
-		}
-	}
-
-	.scroll .column {
-		padding-top: 24px;
-		padding-bottom: 24px;
-		min-height: 100%;
+		padding: 32px 24px;
 		display: flex;
 		flex-direction: column;
-		justify-content: flex-start;
+	}
+
+	/* Messages sit on solid canvas that feathers into the ambient light. */
+	.reading {
+		background: linear-gradient(
+			to right,
+			transparent calc(50% - 520px),
+			var(--bg) calc(50% - 370px),
+			var(--bg) calc(50% + 370px),
+			transparent calc(50% + 520px)
+		);
 	}
 
 	.empty {
@@ -432,11 +429,10 @@
 		gap: 28px;
 		text-align: center;
 		flex: 1;
-		min-height: 55vh;
 	}
 
 	.empty h1 {
-		font-size: 28px;
+		font-size: 30px;
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
@@ -445,12 +441,12 @@
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 8px;
-		max-width: 560px;
+		gap: 10px;
+		max-width: 600px;
 	}
 
 	.suggestion {
-		padding: 8px 14px;
+		padding: 10px 18px;
 		border-radius: 999px;
 		font-size: 14px;
 		font-weight: 500;
@@ -462,7 +458,9 @@
 		padding: 48px 0;
 	}
 
-	.composer-zone {
-		padding: 12px 0 calc(24px + env(safe-area-inset-bottom, 0px));
+	@media (max-width: 640px) {
+		.column {
+			padding-inline: 16px;
+		}
 	}
 </style>

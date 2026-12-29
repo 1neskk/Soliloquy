@@ -90,11 +90,16 @@
 
 <style>
 	.composer {
-		border-radius: 20px;
-		padding: 12px 14px 8px;
+		border-radius: 28px;
+		padding: 16px 10px 10px 16px;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+	}
+
+	.composer:has(textarea:focus-visible) {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 
 	textarea {
@@ -131,8 +136,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 32px;
-		height: 32px;
+		width: 36px;
+		height: 36px;
 		border-radius: 999px;
 		background: var(--invert-bg);
 		color: var(--invert-fg);
@@ -140,8 +145,8 @@
 	}
 
 	.send svg {
-		width: 16px;
-		height: 16px;
+		width: 18px;
+		height: 18px;
 	}
 
 	.send:disabled {

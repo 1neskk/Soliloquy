@@ -1,22 +1,49 @@
 <script lang="ts">
+	import { tick } from "svelte";
 	import { resolve } from "$app/paths";
+	import { running } from "$lib/chat/session.svelte";
+	import type { DrawerMode } from "$lib/chat/types";
+	import RenameForm from "$lib/components/RenameForm.svelte";
 	import type { Conversation, ConversationId } from "$lib/domain/types";
 
 	interface Props {
-		open: boolean;
+		mode: DrawerMode;
 		conversations: Conversation[];
 		activeId: ConversationId | null;
 		error: string | null;
+		/** The model that suggests titles. */
+		titleModelId: string | null;
 		onSelect: (id: ConversationId) => void;
 		onDelete: (conversation: Conversation) => Promise<boolean>;
+		onRename: (conversation: Conversation, title: string) => Promise<boolean>;
+		onSuggestTitle: (conversation: Conversation, signal: AbortSignal) => Promise<string | null>;
 		onNewChat: () => void;
+		/** The user started something a stray pointer must not close. */
+		onPin: () => void;
+		onPointerEnter: () => void;
+		onPointerLeave: () => void;
 		onClose: () => void;
 	}
 
-	let { open, conversations, activeId, error, onSelect, onDelete, onNewChat, onClose }: Props =
-		$props();
+	let {
+		mode,
+		conversations,
+		activeId,
+		error,
+		titleModelId,
+		onSelect,
+		onDelete,
+		onRename,
+		onSuggestTitle,
+		onNewChat,
+		onPin,
+		onPointerEnter,
+		onPointerLeave,
+		onClose
+	}: Props = $props();
 
 	let drawerEl: HTMLElement | undefined = $state();
+	let renamingId: ConversationId | null = $state(null);
 
 	function relativeTime(iso: string): string {
 		const date = new Date(iso);
@@ -29,15 +56,15 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (!open) return;
+		if (mode === "closed") return;
 		if (event.key === "Escape") {
 			event.preventDefault();
 			onClose();
 			return;
 		}
-		if (event.key === "Tab" && drawerEl) {
+		if (event.key === "Tab" && mode === "open" && drawerEl) {
 			const focusable = Array.from(
-				drawerEl.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
+				drawerEl.querySelectorAll<HTMLElement>('button, input, a[href], [tabindex]:not([tabindex="-1"])')
 			).filter((el) => !el.hasAttribute("disabled"));
 			if (focusable.length === 0) return;
 			const first = focusable[0];
@@ -56,32 +83,48 @@
 		drawerEl?.querySelector<HTMLElement>("button")?.focus();
 	}
 
+	function startRename(conversation: Conversation) {
+		onPin();
+		renamingId = conversation.id;
+	}
+
+	async function endRename(conversation: Conversation) {
+		renamingId = null;
+		await tick();
+		drawerEl?.querySelector<HTMLElement>(`[data-rename="${conversation.id}"]`)?.focus();
+	}
+
 	async function handleDelete(conversation: Conversation) {
+		onPin();
 		// The focused delete button leaves the page with its row.
 		if (await onDelete(conversation)) focusFirst();
 	}
 
 	$effect(() => {
-		if (open) focusFirst();
+		if (mode === "closed") renamingId = null;
+		if (mode === "open" && !drawerEl?.contains(document.activeElement)) focusFirst();
 	});
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
 <div
-	class="scrim {open ? 'show' : ''}"
-	aria-hidden={!open}
+	class="scrim {mode === 'open' ? 'show' : ''}"
+	aria-hidden={mode !== "open"}
 	onclick={() => onClose()}
 ></div>
 
 <div
 	bind:this={drawerEl}
-	class="drawer glass {open ? 'open' : ''}"
+	class="drawer glass {mode === 'closed' ? '' : 'open'}"
 	role="dialog"
-	aria-modal="true"
+	tabindex="-1"
+	aria-modal={mode === "open"}
 	aria-label="Conversation history"
-	aria-hidden={!open}
-	inert={!open}
+	aria-hidden={mode === "closed"}
+	inert={mode === "closed"}
+	onpointerenter={onPointerEnter}
+	onpointerleave={onPointerLeave}
 >
 	<button class="new-chat" onclick={onNewChat}>
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -93,21 +136,41 @@
 	<nav class="conv-list" aria-label="Conversations">
 		{#each conversations as conversation (conversation.id)}
 			<div class="conv-row {conversation.id === activeId ? 'active' : ''}">
-				<button
-					class="conv-item"
-					aria-current={conversation.id === activeId ? "true" : undefined}
-					onclick={() => onSelect(conversation.id)}
-				>
-					<div class="title">{conversation.title}</div>
-					<div class="when">{relativeTime(conversation.updatedAt)}</div>
-				</button>
-				<button
-					class="icon-btn delete"
-					aria-label="Delete {conversation.title}"
-					onclick={() => void handleDelete(conversation)}
-				>
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
-				</button>
+				{#if renamingId === conversation.id}
+					<RenameForm
+						title={conversation.title}
+						modelId={titleModelId}
+						onSave={(title) => onRename(conversation, title)}
+						onSuggest={(signal) => onSuggestTitle(conversation, signal)}
+						onDone={() => void endRename(conversation)}
+					/>
+				{:else}
+					<button
+						class="conv-item"
+						aria-current={conversation.id === activeId ? "true" : undefined}
+						onclick={() => onSelect(conversation.id)}
+					>
+						<div class="title">{conversation.title}</div>
+						<div class="when">
+							{running.has(conversation.id) ? "Generating…" : relativeTime(conversation.updatedAt)}
+						</div>
+					</button>
+					<button
+						class="icon-btn"
+						aria-label="Rename {conversation.title}"
+						data-rename={conversation.id}
+						onclick={() => startRename(conversation)}
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>
+					</button>
+					<button
+						class="icon-btn delete"
+						aria-label="Delete {conversation.title}"
+						onclick={() => void handleDelete(conversation)}
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+					</button>
+				{/if}
 			</div>
 		{/each}
 	</nav>
@@ -137,19 +200,18 @@
 
 	.drawer {
 		position: fixed;
-		top: 0;
-		left: 0;
-		bottom: 0;
+		/* Below the header, so the menu button stays under the pointer that opened it. */
+		top: calc(72px + env(safe-area-inset-top, 0px));
+		left: calc(12px + env(safe-area-inset-left, 0px));
+		bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 		z-index: 40;
-		width: min(300px, 85vw);
-		padding: calc(16px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
-		padding-left: calc(12px + env(safe-area-inset-left, 0px));
-		border-radius: 0 16px 16px 0;
-		border-left: 0;
+		width: min(312px, 85vw);
+		padding: 14px;
+		border-radius: 28px;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		transform: translateX(-105%);
+		transform: translateX(calc(-100% - 48px));
 		transition: transform 180ms ease-out;
 	}
 
@@ -157,13 +219,22 @@
 		transform: none;
 	}
 
+	/* Counts the gap around the panel as inside it, so the way there does not close it. */
+	.drawer::after {
+		content: "";
+		position: absolute;
+		inset: -12px;
+		z-index: -1;
+	}
+
 	.new-chat {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		height: 40px;
-		padding: 0 14px;
-		border-radius: 10px;
+		flex: none;
+		height: 44px;
+		padding: 0 16px;
+		border-radius: 14px;
 		background: var(--invert-bg);
 		color: var(--invert-fg);
 		font-weight: 500;
@@ -194,7 +265,7 @@
 		display: flex;
 		align-items: center;
 		flex: none;
-		border-radius: 10px;
+		border-radius: 14px;
 		transition: background 150ms ease;
 	}
 
@@ -213,8 +284,11 @@
 		padding: 10px 12px;
 	}
 
-	.delete {
+	.conv-row .icon-btn {
 		flex: none;
+	}
+
+	.delete {
 		margin-right: 8px;
 	}
 
@@ -243,7 +317,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 10px 12px;
-		border-radius: 10px;
+		border-radius: 14px;
 		font-size: 14px;
 		font-weight: 500;
 		width: 100%;
