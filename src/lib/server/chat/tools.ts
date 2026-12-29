@@ -5,15 +5,18 @@ import type { Repositories } from "../db/repositories";
 import type { ToolDefinition } from "../providers/types";
 
 export interface Tool extends ToolDefinition {
-	/** Takes the arguments as the model wrote them. Bad ones give a result that says what is wrong. */
-	run(args: string): Promise<ToolResult>;
+	/**
+	 * Takes the arguments as the model wrote them. Bad ones give a result that says what is wrong.
+	 * The signal aborts when the user stops the reply.
+	 */
+	run(args: string, signal: AbortSignal): Promise<ToolResult>;
 }
 
 export function defineTool<Schema extends z.ZodType>(spec: {
 	name: string;
 	description: string;
 	schema: Schema;
-	run(input: z.output<Schema>): ToolResult | Promise<ToolResult>;
+	run(input: z.output<Schema>, signal: AbortSignal): ToolResult | Promise<ToolResult>;
 }): Tool {
 	const inputSchema: Record<string, unknown> = z.toJSONSchema(spec.schema, { io: "input" });
 	// Some providers refuse a schema that names its dialect.
@@ -22,7 +25,7 @@ export function defineTool<Schema extends z.ZodType>(spec: {
 		name: spec.name,
 		description: spec.description,
 		inputSchema,
-		async run(args) {
+		async run(args, signal) {
 			let input: unknown;
 			try {
 				input = JSON.parse(args || "{}");
@@ -33,17 +36,21 @@ export function defineTool<Schema extends z.ZodType>(spec: {
 			if (!parsed.success) {
 				return { ok: false, text: `Invalid arguments.\n${z.prettifyError(parsed.error)}` };
 			}
-			return spec.run(parsed.data);
+			return spec.run(parsed.data, signal);
 		}
 	};
 }
 
 /** Never rejects. The model gets every failure as a result and can react to it. */
-export async function runTool(tools: Tool[], request: ToolRequest): Promise<ToolResult> {
+export async function runTool(
+	tools: Tool[],
+	request: ToolRequest,
+	signal: AbortSignal
+): Promise<ToolResult> {
 	const tool = tools.find((entry) => entry.name === request.name);
 	if (!tool) return { ok: false, text: `There is no tool with the name "${request.name}".` };
 	try {
-		return await tool.run(request.arguments);
+		return await tool.run(request.arguments, signal);
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : "unknown error";
 		return { ok: false, text: `The tool failed: ${reason}` };

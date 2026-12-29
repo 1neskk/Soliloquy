@@ -103,7 +103,7 @@ async function* streamRun(
 	const history = repositories.messages
 		.listByConversation(conversation.id)
 		.filter((message) => message.id !== placeholder.id);
-	let messages = toChatMessages(history, tools.length > 0);
+	let messages = toChatMessages(history, tools);
 	const systemPrompt = [PLATFORM_PROMPT, conversation.systemPrompt].filter(Boolean).join("\n\n");
 
 	let accumulated = "";
@@ -161,7 +161,7 @@ async function* streamRun(
 				} else if (event.rejected && round === 1 && tools.length > 0) {
 					// Many models cannot use tools. The chat still works without them.
 					tools = [];
-					messages = toChatMessages(history, false);
+					messages = toChatMessages(history, tools);
 					continue rounds;
 				} else {
 					finalize("error", { phase: "error", message: event.message });
@@ -185,7 +185,7 @@ async function* streamRun(
 				const result =
 					round === MAX_TOOL_ROUNDS
 						? LIMIT_REACHED
-						: await Promise.race([runTool(tools, call), stopped(signal)]);
+						: await Promise.race([runTool(tools, call, signal), stopped(signal)]);
 				call.result = result;
 				answered.push({ id: call.id, name: call.name, arguments: call.arguments, result });
 				yield { type: "tool_result", id: call.id, result };
