@@ -4,7 +4,7 @@ import { Parser } from "htmlparser2";
 const MAX_DEPTH = 256;
 /** A shorter main part is a frame that a script fills in, or no main part at all. */
 const MIN_MAIN_LENGTH = 200;
-const MAX_TITLE_LENGTH = 200;
+export const MAX_TITLE_LENGTH = 200;
 
 const elements = (names: string) => new Set(names.split(" "));
 // Forms stay, because some sites put the whole page into one.
