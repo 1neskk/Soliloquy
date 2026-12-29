@@ -1,14 +1,15 @@
 import { segments } from "../../chat/segments";
 import type { Message, ToolCall } from "../../domain/types";
-import type { AnsweredCall, ChatMessage } from "../providers/types";
+import type { AnsweredCall, ChatMessage, ToolDefinition } from "../providers/types";
 
 const UNFINISHED = { ok: false, text: "Stopped before it finished." };
 
 /**
- * Turns stored messages into what a provider gets. Without `withCalls` it is text only, so results
- * of tools never reach a provider that may not use them.
+ * Turns stored messages into what a provider gets. Calls of tools that are not in `tools` are left
+ * out, so the results of a tool reach a model only while it may call that tool.
  */
-export function toChatMessages(messages: Message[], withCalls: boolean): ChatMessage[] {
+export function toChatMessages(messages: Message[], tools: ToolDefinition[]): ChatMessage[] {
+	const names = new Set(tools.map((tool) => tool.name));
 	let count = 0;
 	// Each server has its own rules for ids, and a chat can move between servers. Nine letters and
 	// digits, unique in the chat, pass all of them.
@@ -22,12 +23,10 @@ export function toChatMessages(messages: Message[], withCalls: boolean): ChatMes
 	return messages.flatMap((message): ChatMessage[] => {
 		if (message.role === "system") return [];
 		if (message.role === "user") return [{ role: "user", content: message.content }];
-		if (!withCalls) {
-			return message.content.trim() ? [{ role: "assistant", content: message.content }] : [];
-		}
+		const toolCalls = message.toolCalls.filter((call) => names.has(call.name));
 		const turns: ChatMessage[] = [];
 		let text = "";
-		for (const segment of segments(message)) {
+		for (const segment of segments({ content: message.content, toolCalls })) {
 			if (segment.type === "text") {
 				text = segment.text;
 			} else {

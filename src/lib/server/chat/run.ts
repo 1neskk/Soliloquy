@@ -9,6 +9,7 @@ import type {
 	ToolCall,
 	ToolResult
 } from "../../domain/types";
+import { aborted } from "../abort";
 import type { Repositories } from "../db/repositories";
 import type { AnsweredCall, ChatProvider, ProviderEvent } from "../providers/types";
 import { toChatMessages } from "./history";
@@ -35,6 +36,8 @@ export interface RunChatInput {
 	model: ModelRef;
 	/** What the model may call. The same set serves every request of the run. */
 	tools: Tool[];
+	/** The user asked for the web, so the reply shows when it has to go on without it. */
+	web?: boolean;
 	signal: AbortSignal;
 }
 
@@ -44,14 +47,6 @@ const LIMIT_REACHED: ToolResult = {
 	ok: false,
 	text: "Tool limit reached. Answer now with what you have."
 };
-
-/** Rejects when the user stops the reply, so a slow tool cannot keep it open. */
-function stopped(signal: AbortSignal): Promise<never> {
-	return new Promise((_, reject) => {
-		if (signal.aborted) reject(signal.reason);
-		else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-	});
-}
 
 /**
  * Run one chat turn. Provider lookup happens eagerly, before any row is
@@ -103,7 +98,7 @@ async function* streamRun(
 	const history = repositories.messages
 		.listByConversation(conversation.id)
 		.filter((message) => message.id !== placeholder.id);
-	let messages = toChatMessages(history, tools.length > 0);
+	let messages = toChatMessages(history, tools);
 	const systemPrompt = [PLATFORM_PROMPT, conversation.systemPrompt].filter(Boolean).join("\n\n");
 
 	let accumulated = "";
@@ -161,7 +156,21 @@ async function* streamRun(
 				} else if (event.rejected && round === 1 && tools.length > 0) {
 					// Many models cannot use tools. The chat still works without them.
 					tools = [];
-					messages = toChatMessages(history, false);
+					messages = toChatMessages(history, tools);
+					if (input.web) {
+						const call: ToolCall = {
+							id: "refused",
+							name: "search_web",
+							arguments: "{}",
+							at: 0,
+							result: {
+								ok: false,
+								text: `The model's server refused the request with tools, so this reply does not use the web.\n${event.message}`
+							}
+						};
+						toolCalls.push(call);
+						yield { type: "tool_call", call };
+					}
 					continue rounds;
 				} else {
 					finalize("error", { phase: "error", message: event.message });
@@ -182,10 +191,11 @@ async function* streamRun(
 
 			const answered: AnsweredCall[] = [];
 			for (const call of calls) {
+				// A stopped reply does not wait for a slow tool.
 				const result =
 					round === MAX_TOOL_ROUNDS
 						? LIMIT_REACHED
-						: await Promise.race([runTool(tools, call), stopped(signal)]);
+						: await Promise.race([runTool(tools, call, signal), aborted(signal)]);
 				call.result = result;
 				answered.push({ id: call.id, name: call.name, arguments: call.arguments, result });
 				yield { type: "tool_result", id: call.id, result };

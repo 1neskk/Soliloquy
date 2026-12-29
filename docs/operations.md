@@ -44,6 +44,32 @@ No provider can search the documents until you turn it on under "Who can search 
 
 `adapter-node` refuses any request body over `BODY_SIZE_LIMIT`, which is 512 KB by default. The image sets it to 25 MB, so a file that is too large gets the app's own message. Set `BODY_SIZE_LIMIT=25M` yourself if you run `build/index.js` without the image.
 
+## Web search
+
+Compose starts a second container, `search`, with SearXNG. Only the app can reach it. It has no published port, no volume to write to, and no account or key. The first `docker compose up -d` after an update downloads its image.
+
+The queries go to Google, DuckDuckGo, Yahoo, and Mojeek, from the address of your host. `config/searxng/settings.yml` has the list. Run `docker compose restart search` after a change. The pages that a model opens are requested by the app itself, also from the address of your host.
+
+Set `TZ` in `.env`, for example `TZ=Europe/Berlin`. The app tells the model the date with each search, and a container runs in UTC without it.
+
+To turn web search off, put `SEARXNG_URL=` in `.env` and run `docker compose up -d`. The switch disappears from the composer, and the server refuses a message that asks for the web. The `search` container still runs. Stop it with `docker compose stop search`.
+
+To use a SearXNG server that you already have, set `SEARXNG_URL` to its address. Its `settings.yml` needs `json` under `search.formats`. Use the final address, because the app treats a redirect as an error. SearXNG answers some queries with a redirect to another site, and that would carry the query there.
+
+For `pnpm dev`, start a SearXNG server on the host and put `SEARXNG_URL=http://127.0.0.1:8888` in `.env`. Compose reads the same file, so remove the line before you start the containers from this checkout.
+
+```sh
+docker run --rm -p 127.0.0.1:8888:8080 -v "$PWD/config/searxng:/etc/searxng:ro" searxng/searxng:2026.12.26-34c191342
+```
+
+What the app does not open.
+
+- An address that is not from a search in the same chat and that you did not write.
+- Any address that is not public, such as the LAN, the tailnet, and the host. This applies to every redirect too.
+- PDFs, and pages that need a browser to show text.
+
+The app can't recognize the public address of your router. A hostile page can send the app there with a redirect, and the router sees a request from inside your LAN. The request is a plain GET with no login and no text of the chat, but the page behind it reaches the model. Make sure that your router asks for a login on that address too. In a container, the same is true for public IPv6 addresses in your LAN, because a container sees only its own network.
+
 ## tailscale serve
 
 The app binds to `127.0.0.1:3000` only. Nothing listens on the LAN.
@@ -89,6 +115,8 @@ docker run --rm -v <project>_chat-data:/app/data -v "$PWD/backups:/backups:ro" a
 Start the app again with `docker compose up -d`. Check `docker compose ps` for `healthy` and open the app. Verify the provider list in the settings UI.
 
 ## Troubleshooting
+
+`These search engines did not answer` in a reply means that the engines block your host for now. They do that after many searches in a short time. Wait some minutes. If it stays, add another engine to `keep_only` in `config/searxng/settings.yml`. `docker compose logs search` names the reason per engine.
 
 A missing `apiKeyEnv` variable fails startup with an error that names the variable and the provider. Set the variable in `.env` and restart. The same applies to `PROVIDER_KEY_SECRET`. The error says whether it is not set, not valid base64, or the wrong length.
 

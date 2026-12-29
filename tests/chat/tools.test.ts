@@ -304,6 +304,27 @@ describe("stopping a reply with tools", () => {
 		});
 	});
 
+	it("tells the running call, so it can end its own work", async () => {
+		const controller = new AbortController();
+		let received: AbortSignal | undefined;
+		const slow = defineTool({
+			name: "search",
+			description: "",
+			schema: z.object({}),
+			run(_input, signal) {
+				received = signal;
+				return new Promise(() => {});
+			}
+		});
+		const events = collect(run([[ask("pets"), done]], { tools: [slow], signal: controller.signal }));
+		await vi.waitFor(() => expect(received?.aborted).toBe(false));
+
+		controller.abort();
+
+		await events;
+		expect(received?.aborted).toBe(true);
+	});
+
 	it("keeps the result of a call that finished, and asks the model nothing more", async () => {
 		const controller = new AbortController();
 		const events: StreamEvent[] = [];
@@ -365,6 +386,24 @@ describe("history with tool calls", () => {
 			{ role: "user", content: "Before" },
 			{ role: "user", content: "Pets?" }
 		]);
+	});
+
+	it("leaves out the calls of a tool that is not offered, and joins the text around them", async () => {
+		const secret = { ok: true, text: "SECRET" };
+		storeReply("One.\n\nTwo.\n\nThree.", [
+			{ id: "a", name: "other", arguments: "{}", at: 4, result: secret },
+			call("d", 10, { ok: true, text: "Found d" }),
+			{ id: "b", name: "other", arguments: "{}", at: 10, result: secret }
+		]);
+		await collect(run([[token("Hi"), done]]));
+
+		expect(requests[0]!.messages.slice(-4)).toEqual([
+			{ role: "user", content: "Before" },
+			{ role: "assistant", content: "One.\n\nTwo.", calls: [answered("d", "past00004")] },
+			{ role: "assistant", content: "\n\nThree." },
+			{ role: "user", content: "Pets?" }
+		]);
+		expect(JSON.stringify(requests)).not.toContain("SECRET");
 	});
 
 	it("is text only when the run has no tools", async () => {

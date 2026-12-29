@@ -4,13 +4,26 @@
 	interface Props {
 		streaming: boolean;
 		disabled?: boolean;
+		/** Whether the server can search the web. Without it there is no switch. */
+		webSearch: boolean;
+		/** Whether the next message may use the web. */
+		web: boolean;
 		prefill?: string | null;
 		onSend: (content: string) => void;
 		onStop: () => void;
 		onPrefillConsumed?: () => void;
 	}
 
-	let { streaming, disabled = false, prefill = null, onSend, onStop, onPrefillConsumed }: Props = $props();
+	let {
+		streaming,
+		disabled = false,
+		webSearch,
+		web = $bindable(),
+		prefill = null,
+		onSend,
+		onStop,
+		onPrefillConsumed
+	}: Props = $props();
 
 	let value = $state("");
 	/** The text takes its new height at once. The card follows on a spring. */
@@ -114,7 +127,24 @@
 		></textarea>
 	</div>
 	<div class="row">
-		<span class="hint">Enter to send · Shift+Enter for a new line</span>
+		{#if webSearch}
+			<!-- A press keeps the focus where it is, so typing goes on. -->
+			<button
+				type="button"
+				class="web"
+				aria-pressed={web}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={() => (web = !web)}
+			>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9Z"/></svg>
+				Web
+			</button>
+		{/if}
+		<span class="hint" aria-live="polite">
+			{web
+				? "Searches leave this server. Documents are off."
+				: "Enter to send · Shift+Enter for a new line"}
+		</span>
 		<button
 			bind:this={sendEl}
 			type="submit"
@@ -239,11 +269,37 @@
 	.row {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
+		gap: 8px;
+	}
+
+	.web {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
+		height: 32px;
+		margin-left: -6px;
+		padding: 0 12px 0 9px;
+		border: 1px solid var(--hairline);
+		border-radius: 999px;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--text-2);
+	}
+
+	.web[aria-pressed="true"] {
+		border-color: var(--text-1);
+		background: color-mix(in srgb, var(--text-1) 16%, transparent);
+		color: var(--text-1);
+	}
+
+	.web svg {
+		width: 16px;
+		height: 16px;
 	}
 
 	.hint {
+		flex: 1;
 		font-size: 12px;
 		color: var(--text-3);
 	}
