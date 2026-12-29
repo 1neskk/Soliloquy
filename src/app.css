@@ -532,6 +532,9 @@ dialog.pour:not([open]) {
 	font-size: 16px;
 	line-height: 1.65;
 	overflow-wrap: break-word;
+	/* Math can be larger than its line, and invisible. A link around it must not catch clicks elsewhere. */
+	overflow: clip;
+	overflow-clip-margin: 4px;
 }
 
 .message-body p {

@@ -6,6 +6,7 @@ import { getChatRegistry } from "$lib/server/chat/registry";
 import { runChat, UnknownProviderError } from "$lib/server/chat/run";
 import { refreshSuggestions } from "$lib/server/chat/suggestions";
 import { toolsFor } from "$lib/server/chat/tools";
+import { webSearchUrl } from "$lib/server/web/search";
 import {
 	modelRefSchema,
 	modelResolves,
@@ -22,7 +23,9 @@ const postMessageSchema = z.object({
 	content: z.string().refine((value) => value.trim().length > 0, {
 		message: "content must be a non-empty string"
 	}),
-	model: modelRefSchema.optional()
+	model: modelRefSchema.optional(),
+	/** Lets the model search the web in this reply, instead of the documents. */
+	web: z.boolean().default(false)
 });
 
 export async function POST({
@@ -35,6 +38,12 @@ export async function POST({
 	const parsed = await parseJsonBody(request, postMessageSchema);
 	if (parsed instanceof Response) {
 		return parsed;
+	}
+	if (parsed.web && !webSearchUrl()) {
+		return Response.json(
+			{ error: "Web search is not set up. The server needs SEARXNG_URL." },
+			{ status: 400 }
+		);
 	}
 	const repos = createRepositories(getDatabase());
 	const conversation = repos.conversations.get(asConversationId(params.id));
@@ -69,7 +78,12 @@ export async function POST({
 			conversation,
 			content: parsed.content,
 			model,
-			tools: toolsFor(repos, model.providerId),
+			tools: toolsFor(repos, {
+				conversationId: conversation.id,
+				providerId: model.providerId,
+				web: parsed.web
+			}),
+			web: parsed.web,
 			signal: controller.signal
 		});
 	} catch (error) {

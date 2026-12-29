@@ -33,6 +33,8 @@ export class ChatSession {
 	conversationId: ConversationId | null = $state(null);
 	messages: Message[] = $state([]);
 	phase: ChatPhase = $state({ phase: "idle" });
+	/** Whether the next message lets the model search the web. */
+	web: boolean = $state(false);
 
 	constructor(conversationId: ConversationId | null = null, messages: Message[] = []) {
 		this.conversationId = conversationId;
@@ -50,6 +52,7 @@ export class ChatSession {
 	/** Resolves when the reply ends, for any reason. */
 	async send({ content, model, appendUser, onCreated }: SendInput): Promise<void> {
 		if (this.streaming) return;
+		const { web } = this;
 		const abort = new AbortController();
 		this.phase = { phase: "streaming", abort };
 
@@ -120,7 +123,7 @@ export class ChatSession {
 			const res = await fetch(`/api/conversations/${conversationId}/messages`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ content, model }),
+				body: JSON.stringify({ content, model, web }),
 				signal: abort.signal
 			});
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);

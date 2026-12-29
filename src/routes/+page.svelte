@@ -10,6 +10,8 @@
 	import type { DrawerMode, ModelGroup } from "$lib/chat/types";
 	import { ChatSession, running } from "$lib/chat/session.svelte";
 
+	let { data } = $props();
+
 	/** The chat on screen. Others may still be streaming in `running`. */
 	let session = $state(new ChatSession());
 	let conversations: Conversation[] = $state([]);
@@ -324,6 +326,8 @@
 		<Composer
 			streaming={session.streaming}
 			disabled={!selectedModel}
+			webSearch={data.webSearch}
+			bind:web={session.web}
 			{prefill}
 			onSend={(content) => void send(content)}
 			onStop={() => session.stop()}

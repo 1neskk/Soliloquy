@@ -44,6 +44,10 @@ The settings page at `/settings` lists providers. Add, edit, disable, and test p
 
 Add PDF and text files under Documents on the same page, and choose which providers may search them. Their models can then answer from your documents.
 
+## Web search
+
+Turn on Web in the composer, and the model can search the web and open the pages it finds. Compose starts a private SearXNG server for this. It needs no account and no key. A reply uses the web or your documents, never both. See `docs/operations.md`.
+
 ## Backup
 
 Back up the SQLite database with `scripts/backup.sh`. It writes a timestamped copy with SQLite backup. Run it on the host or inside the container with `docker compose exec app ./scripts/backup.sh`. See `docs/operations.md` for the restore procedure.
@@ -61,6 +65,6 @@ pnpm build
 
 ## Docs
 
-- `docs/operations.md` covers seed config, `PROVIDER_KEY_SECRET`, the settings UI, documents, `tailscale serve`, healthchecks, and backup and restore.
+- `docs/operations.md` covers seed config, `PROVIDER_KEY_SECRET`, the settings UI, documents, web search, `tailscale serve`, healthchecks, and backup and restore.
 - `docs/plan.md` is the build plan and the PR breakdown.
 - `docs/design.md` owns the visual direction.

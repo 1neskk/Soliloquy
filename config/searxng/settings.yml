@@ -1,0 +1,27 @@
+# The search server of the app. Compose publishes no port for it, so only the app can reach it.
+use_default_settings:
+  engines:
+    # These services get the search queries. Other engines are not loaded.
+    keep_only:
+      - google cse
+      - duckduckgo
+      - yahoo
+      - mojeek
+
+server:
+  # SearXNG does not start with the default value. This one can be public: it signs the addresses of
+  # the image and icon proxies, and both are off.
+  secret_key: not-a-secret
+
+search:
+  autocomplete: ""
+  formats:
+    - json
+
+# Both are off by default. They answer when the other two block this server.
+engines:
+  - name: yahoo
+    disabled: false
+  - name: mojeek
+    disabled: false
+    inactive: false

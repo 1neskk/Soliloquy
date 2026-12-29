@@ -1,16 +1,10 @@
 import katex from "katex";
 import type { MarkedExtension, Tokens } from "marked";
+import { escapeHtml } from "./escape";
 
 interface MathToken extends Tokens.Generic {
 	display: boolean;
 	tex: string;
-}
-
-function escapeHtml(value: string): string {
-	return value.replace(
-		/&/g,
-		"&amp;"
-	).replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function renderMath(token: MathToken): string {

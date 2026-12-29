@@ -18,6 +18,7 @@ You answered these questions on 2026-12-27.
 - Added on 2026-12-27. LaTeX rendering in v1. Inline math with `$...$` and display math with `$$...$$`.
 - Added on 2026-12-27. Design direction. Clean and minimal. Monochrome, Inter, glass chrome, both themes with a manual toggle. See `docs/design.md`.
 - Added on 2026-12-28. Documents and tool calls. A model can search and read the user's documents in the middle of a reply. Each provider needs permission first.
+- Added on 2026-12-28. Web search. A switch in the composer lets one message use the web. It is off in every new chat. A reply gets the web or the documents, never both.
 
 ## Assumptions you can veto
 
@@ -117,6 +118,13 @@ interface ToolRequest {
 interface ToolResult {
 	ok: boolean;
 	text: string;
+	// Web pages that the result came from. A model may open these.
+	sources?: Source[];
+}
+
+interface Source {
+	title: string;
+	url: string;
 }
 
 interface ToolCall extends ToolRequest {
@@ -188,6 +196,11 @@ Rules that follow from the shapes.
 - Document search matches words, not meaning. There is no embedding model. The model writes the query, so it can put several words for the same thing in it and search again.
 - `readsDocuments` has its own endpoint, `PATCH /api/providers/[id]`. `ProviderInput` does not have it, so saving an old edit form can't turn it on.
 - The server alone decides who gets the document tools. A provider without permission gets no tools and no results of earlier calls. It does get the text of earlier replies in the chat.
+- `web` is a field of the message request, not of the chat or the provider. The server answers 400 if it is set and there is no search server.
+- A reply with the web gets `search_web` and `read_page`, and no document tools. A model sees the results of a tool only while it may call that tool, so passages of documents from earlier calls are left out too.
+- `read_page` takes an address only if a tool returned it in this chat or the user wrote it. The model can't build an address, because an address can carry text to its server.
+- A reply makes at most 10 web requests. A search counts as one, and so does a page.
+- If a model can't use tools, a reply that asked for the web shows a failed search and the reason.
 - Each open chat in the browser owns its stream. Showing another chat never stops a reply. Stop, delete, and closing or reloading the page do.
 - The provider layer emits `ProviderEvent` and the chat run turns it into `StreamEvent`. UI code never sees provider JSON.
 
@@ -204,7 +217,7 @@ Browser
 SvelteKit server (adapter-node, Docker)
   API routes. Parse request bodies with Zod.
   Chat run service. Owns the run state machine and the tool loop.
-  Tools. Search and read the documents.
+  Tools. Search and read the documents, or search the web and read pages.
   Provider registry. Reads enabled providers from SQLite and reloads after edits.
   Provider secret store. Encrypts keys at rest with the env secret.
   Drizzle and SQLite. Providers, conversations, messages, and the text of documents.
@@ -215,6 +228,8 @@ Providers. Local OpenAI-compatible. Local Anthropic-compatible.
 Cloud OpenAI. OpenRouter and other OpenAI-compatible hosts.
 ```
 
+For the web, the server also talks to a SearXNG container, which asks the search engines, and to the public pages that a model opens.
+
 Security rules.
 
 - The container publishes port 3000 on `127.0.0.1` only. `tailscale serve` forwards the tailnet to that loopback port. No public port mapping.
@@ -222,11 +237,17 @@ Security rules.
 - API keys stay on the server, encrypted at rest. The client receives model names only. A database backup contains encrypted keys, never plain keys.
 - Markdown output is sanitized before it reaches the DOM. The `marked` extension renders math with KaTeX during parsing. DOMPurify runs on the result. KaTeX output uses spans and classes only, so sanitization keeps it.
 - Documents are untrusted. A document can contain instructions that a model follows. Tools only read, so the worst case is a wrong or misleading reply. The content security policy in `svelte.config.js` keeps a reply from loading an image or style from another server, because its address could carry text of the documents. A link still can, but only if you click it.
+- Web pages are hostile. A page can contain instructions that a model follows, so the rules hold even if the model works for the attacker. It can't have documents and the web in one reply. It can't choose the address of a page. The search server gets its queries as plain text, and a redirect from it is an error, because SearXNG redirects some queries to other sites.
+- `src/lib/server/web/page.ts` is the only code that opens an address from the web. It resolves the name once, refuses anything that is not a public address, and connects to exactly that address. It does the same for every redirect. It sends no cookies and no referrer. It stops at 2 MB, at 10 seconds, and at 5 redirects.
+- Browsers contact the host of a link under the pointer, Firefox even with a TLS connection. A model could put text into that name. So every link to another site leads to `/out`, a page of the app that leads on after the click. Its tooltip shows the real address.
+- A reply can write only a few plain HTML tags, without attributes. Other HTML shows as text. With styles, a reply could lay an invisible link or form over the whole app. Each message is also clipped to its own box, because math can be large and invisible.
+- What stays open. Your messages and earlier replies in a chat can quote documents, and a misled model can put that text into a search query. The search engines see it, the attacker does not, and the reply shows every query. Use a new chat for the web if that matters.
 
 ## What v1 does not include
 
 - Auth, registration, roles, and multi-user data.
-- Embeddings and web search.
+- Embeddings.
+- Web search and documents in one reply.
 - Tools that change something, and tools from MCP servers.
 - Text recognition for scans, page numbers in quotes, and documents that belong to one chat.
 - Image generation and image input.

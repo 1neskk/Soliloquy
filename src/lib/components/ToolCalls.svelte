@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { describeCall } from "$lib/chat/tool-calls";
+	import { outHref } from "$lib/chat/out";
+	import { describeCall, resultPieces } from "$lib/chat/tool-calls";
 	import type { ToolCall } from "$lib/domain/types";
 
 	interface Props {
@@ -20,9 +21,10 @@
 					<span class="line">{describeCall(call, streaming)}</span>
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
 				</summary>
-				<!-- The text of documents is never rendered as HTML or markdown. It takes focus so that the keyboard can scroll it. -->
+				<!-- The text of documents and web pages is never rendered as HTML or markdown. It takes focus so that the keyboard can scroll it. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div class="result" role="region" aria-label="Result" tabindex="0">{call.result.text}</div>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the addresses of other sites -->
+				<div class="result" role="region" aria-label="Result" tabindex="0">{#each resultPieces(call.result) as { text, url }, index (index)}{#if url}<a href={outHref(url)} title={url} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}{/each}</div>
 			</details>
 		{:else}
 			<p class="line">{describeCall(call, streaming)}</p>
@@ -90,5 +92,10 @@
 		background: var(--surface-2);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+
+	.result a {
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 </style>

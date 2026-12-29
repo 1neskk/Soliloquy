@@ -18,6 +18,8 @@ interface OpenStream {
 
 /** Streams the fake server holds open, by conversation id. */
 let streams: Map<string, OpenStream>;
+/** The `web` field of each message, in order. */
+let web: unknown[];
 let created: number;
 
 function fakeServer(url: string, init?: RequestInit): Promise<Response> {
@@ -27,6 +29,7 @@ function fakeServer(url: string, init?: RequestInit): Promise<Response> {
 	}
 	const id = url.split("/")[3];
 	const signal = init!.signal!;
+	web.push((JSON.parse(init!.body as string) as { web?: unknown }).web);
 	const body = new ReadableStream<Uint8Array>({
 		start(controller) {
 			streams.set(id, {
@@ -52,6 +55,7 @@ function finish(id: string, text: string) {
 
 beforeEach(() => {
 	streams = new Map();
+	web = [];
 	created = 0;
 	vi.stubGlobal("fetch", fakeServer);
 	vi.stubGlobal("requestAnimationFrame", (run: () => void) => setTimeout(run, 0));
@@ -149,6 +153,37 @@ describe("ChatSession", () => {
 			"first",
 			"second"
 		]);
+	});
+
+	it("asks for the web with each message while it is on, retries included", async () => {
+		const session = new ChatSession(asConversationId("a"));
+		const say = async (appendUser = true) => {
+			streams.clear();
+			const done = session.send({ content: "one", model, appendUser, onCreated: () => {} });
+			await vi.waitFor(() => expect(streams.has("a")).toBe(true));
+			finish("a", "reply");
+			await done;
+		};
+		await say();
+		session.web = true;
+		await say();
+		await say(false);
+		session.web = false;
+		await say();
+
+		expect(web).toEqual([false, true, true, false]);
+		expect(new ChatSession().web).toBe(false);
+	});
+
+	it("sends the first message of a chat as it was when the user sent it", async () => {
+		const session = new ChatSession();
+		session.web = true;
+		const done = send(session, "one");
+		session.web = false;
+		await vi.waitFor(() => expect(streams.has("c1")).toBe(true));
+		finish("c1", "reply");
+		await done;
+		expect(web).toEqual([true]);
 	});
 
 	it("leaves the running set when the provider fails", async () => {

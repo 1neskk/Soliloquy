@@ -158,6 +158,8 @@ A finished reply ends with one 12px line in `--text-3`, such as `KV cache 3.98K 
 
 A glass card holding a growing textarea. Enter sends, Shift+Enter adds a line. The send button is a round inverted button, disabled when the field is empty. While streaming it becomes a stop button. At the bottom of the card, a 12px hint: `Enter to send · Shift+Enter for a new line`. When the textarea has the focus, the edge of the whole card is lit. The light enters as a wave from the point of the click, or from the start of the text when the keyboard moved the focus. Sending starts a wave from the send button. The card grows to eight rows, then scrolls internally.
 
+When the server has web search, a `Web` pill with a globe sits left of the hint. Off, it has a hairline border. On, it has a filled background and a `--text-1` border, and the hint reads `Searches leave this server. Documents are off.` The switch keeps its state for the next message in the same chat. It is off in a new chat and in a chat loaded from the history.
+
 ### Drawer
 
 A floating glass panel below the header. It pours out of the menu button and back into it. The button stays visible, so the pointer that opened the drawer never lands on one of its buttons.
@@ -208,6 +210,7 @@ Below 640px the column padding drops to 16px and the composer spans the width mi
 - Theme toggle. A sun or moon icon in the header, next to settings. One click flips the theme and persists the choice.
 - Code block. Solid `--surface-2` background, hairline border, 12px radius. Header row with the language label and a copy button. Highlighting uses GitHub's current light and dark palettes, set in `src/app.css`. The `github` theme that ships with highlight.js has older light colors, and four of them miss WCAG AA on `--surface-2`.
 - Tool call. One 13px line in `--text-2` where the call happened, such as `Searched documents for "pets lease"`. While it runs it reads `Searching documents for "pets lease"…`. A call that did not finish reads `Searching documents for "pets lease" failed` or `… stopped`. Calls with no text between them are one group. A finished call opens to its result in a `--surface-2` box, at most 240px high. The result is plain text, never HTML or markdown.
+- Web call. The same line, such as `Searched the web for "node lts"` or `Read nodejs.org/en/about`. In its result, the addresses of the sources are links. They open in a new tab, like every link to another site. The tooltip of such a link is its full address, because the link itself leads to `/out`.
 - Math. KaTeX output sits on the canvas, not in a box. Display math gets its own block with vertical breathing room.
 - Streaming. A thin caret at the end of the growing message. It breathes, it does not blink. While waiting for the first token, a small `Thinking…` label in `--text-3`. The label comes back while the model reads the results of its calls. No shimmer, no skeleton.
 - Stopped. The partial reply stays. A small `Stopped` label under it.
