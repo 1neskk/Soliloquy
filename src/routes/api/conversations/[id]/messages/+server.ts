@@ -83,6 +83,7 @@ export async function POST({
 				providerId: model.providerId,
 				web: parsed.web
 			}),
+			web: parsed.web,
 			signal: controller.signal
 		});
 	} catch (error) {

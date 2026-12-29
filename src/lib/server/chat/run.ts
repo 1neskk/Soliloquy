@@ -36,6 +36,8 @@ export interface RunChatInput {
 	model: ModelRef;
 	/** What the model may call. The same set serves every request of the run. */
 	tools: Tool[];
+	/** The user asked for the web, so the reply shows when it has to go on without it. */
+	web?: boolean;
 	signal: AbortSignal;
 }
 
@@ -155,6 +157,20 @@ async function* streamRun(
 					// Many models cannot use tools. The chat still works without them.
 					tools = [];
 					messages = toChatMessages(history, tools);
+					if (input.web) {
+						const call: ToolCall = {
+							id: "refused",
+							name: "search_web",
+							arguments: "{}",
+							at: 0,
+							result: {
+								ok: false,
+								text: `The model's server refused the request with tools, so this reply does not use the web.\n${event.message}`
+							}
+						};
+						toolCalls.push(call);
+						yield { type: "tool_call", call };
+					}
 					continue rounds;
 				} else {
 					finalize("error", { phase: "error", message: event.message });

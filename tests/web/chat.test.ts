@@ -4,6 +4,7 @@ import type { AddressInfo, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describeCall } from "../../src/lib/chat/tool-calls";
 import type { Message, ProviderId, StreamEvent, ToolResult } from "../../src/lib/domain/types";
 import { PLATFORM_PROMPT } from "../../src/lib/server/chat/platform-prompt";
 import { getChatRegistry } from "../../src/lib/server/chat/registry";
@@ -43,6 +44,8 @@ let modelRequests: WireRequest[];
 let rounds: Call[][];
 /** What the mock model writes when it does not call. */
 let reply: string;
+/** Whether the mock server answers 400 to a request with tools, as for a model that has none. */
+let refusesTools: boolean;
 /** What reached the web, as "host path". */
 let webRequests: string[];
 /** Of every search. Null leaves the answer to `page`. */
@@ -78,6 +81,7 @@ beforeEach(async () => {
 	webRequests = [];
 	rounds = [];
 	reply = "Answer.";
+	refusesTools = false;
 
 	const modelPort = await listen((request, response) => {
 		let body = "";
@@ -87,6 +91,10 @@ beforeEach(async () => {
 			// Leaves out the request for prompt suggestions that may follow a reply.
 			const isChat = received.messages[0]?.content?.startsWith(PLATFORM_PROMPT);
 			if (isChat) modelRequests.push(received);
+			if (refusesTools && received.tools) {
+				response.writeHead(400).end("no tools here");
+				return;
+			}
 			const calls = isChat && rounds.shift();
 			const delta = calls
 				? {
@@ -221,6 +229,35 @@ describe("web or documents", () => {
 		expect(await response.json()).toEqual({ error: expect.stringContaining("SEARXNG_URL") });
 		expect(modelRequests).toEqual([]);
 		expect(repos.messages.listByConversation(conversationId as Message["conversationId"])).toEqual([]);
+	});
+});
+
+describe("a model that cannot use tools", () => {
+	const stored = () => repos.messages.listByConversation(conversationId as Message["conversationId"]).at(-1)!;
+
+	it("answers without the web, and the reply shows it", async () => {
+		refusesTools = true;
+		const response = await post({ content: "Question?", web: true });
+
+		expect(await response.text()).toContain('"type":"tool_call"');
+		expect(offered()).toEqual([["search_web", "read_page"], undefined]);
+		expect(stored()).toMatchObject({
+			content: "Answer.",
+			status: "complete",
+			toolCalls: [{ name: "search_web", at: 0, result: { ok: false } }]
+		});
+		expect(describeCall(stored().toolCalls[0]!, false)).toBe("Searching the web failed");
+		expect(stored().toolCalls[0]!.result!.text).toContain("no tools here");
+	});
+
+	it("shows nothing when the user did not ask for the web", async () => {
+		refusesTools = true;
+		repos.providers.setReadsDocuments(providerId, true);
+		repos.documents.save("lease.txt", 20, splitText("The rent is a secret."));
+		await (await post({ content: "Question?" })).text();
+
+		expect(offered()).toEqual([["search_documents", "read_document"], undefined]);
+		expect(stored()).toMatchObject({ content: "Answer.", toolCalls: [] });
 	});
 });
 
