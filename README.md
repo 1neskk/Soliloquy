@@ -2,7 +2,17 @@
 
 (/səˈlɪl.ə.kwi, soʊˈlɪl.oʊ-/, from Latin solus 'alone' and loqui 'to speak')
 
-A personal chat interface for one user. It streams replies, keeps conversation history in SQLite, and talks to local and cloud model providers through one provider abstraction. It runs in Docker and serves only through the tailnet. There is no app auth. The tailnet is the only gate.
+A simple personal chat interface for one user (me). It streams replies, keeps conversation history in SQLite, and talks to local and cloud model providers through one provider abstraction. It runs in Docker and serves only through the tailnet. There is no app auth. The tailnet is the only gate.
+
+## Showcase
+<img width="1919" height="1080" alt="image" src="https://github.com/user-attachments/assets/1acdbafa-fc8d-4574-90f3-36927a6f1ba6" />
+
+<img width="1919" height="1080" alt="image" src="https://github.com/user-attachments/assets/f81ac0db-da04-426d-9781-36a1fc87c014" />
+
+<img width="1919" height="1078" alt="image" src="https://github.com/user-attachments/assets/1ef30792-5aad-4e07-85aa-bf69b519b2fe" />
+
+<img width="1919" height="1078" alt="image" src="https://github.com/user-attachments/assets/57682079-057f-442c-a756-d7d78da01c06" />
+
 
 ## Quickstart
 
