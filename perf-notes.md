@@ -52,3 +52,23 @@ first run carries connection warmup.
 6/6 checks passed: settings page renders with empty list, add via the form,
 Test shows both mock models inline, disable drops the provider from
 `/api/models`, delete with confirmation leaves an empty list.
+
+# PR-6 perf notes
+
+Measured 2026-12-27 against the prebuilt Docker image (`node:22-alpine`
+runtime, `docker compose -p llmchat-pr6-test up -d`) with
+`config/providers.example.json` copied to `config/providers.json`, dummy
+`OPENAI_API_KEY` / `ANTHROPIC_API_KEY`, and a generated
+`PROVIDER_KEY_SECRET`. Poll loop every 100 ms from the start of `up` to the
+first 200 on `/api/health`.
+
+## Cold start
+
+819 ms to first 200. `up` returned after 433 ms, so the server became
+ready about 386 ms after the command returned. Plan target: <10 s.
+
+Limiters: the image was prebuilt, so build time is excluded and the Docker
+daemon was warm. The 100 ms poll interval adds up to 100 ms of measurement
+overhead. The remaining time is Node startup, database setup, and seeding
+three providers. A cold Docker daemon or a first `up` with a build would
+be slower.
