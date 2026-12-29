@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { outHref } from "$lib/chat/out";
 	import { describeCall, resultPieces } from "$lib/chat/tool-calls";
 	import type { ToolCall } from "$lib/domain/types";
 
@@ -23,7 +24,7 @@
 				<!-- The text of documents and web pages is never rendered as HTML or markdown. It takes focus so that the keyboard can scroll it. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the addresses of other sites -->
-				<div class="result" role="region" aria-label="Result" tabindex="0">{#each resultPieces(call.result) as { text, url }, index (index)}{#if url}<a href={url} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}{/each}</div>
+				<div class="result" role="region" aria-label="Result" tabindex="0">{#each resultPieces(call.result) as { text, url }, index (index)}{#if url}<a href={outHref(url)} title={url} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}{/each}</div>
 			</details>
 		{:else}
 			<p class="line">{describeCall(call, streaming)}</p>
