@@ -6,6 +6,7 @@ export async function GET() {
 		try {
 			results.push({
 				providerId: entry.id,
+				name: entry.name,
 				models: await entry.provider.listModels()
 			});
 		} catch {

@@ -155,7 +155,7 @@ describe("GET /api/models", () => {
 		const response = await listModels();
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual([
-			{ providerId, models: ["mock-model", "mock-model-2"] }
+			{ providerId, name: "mock", models: ["mock-model", "mock-model-2"] }
 		]);
 	});
 });
