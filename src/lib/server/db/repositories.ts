@@ -70,6 +70,26 @@ function toProviderSummary(row: ProviderRow): ProviderSummary {
 	return { id, name, kind, baseUrl, enabled, hasKey };
 }
 
+function toRuntime(row: ProviderRow): RuntimeProvider {
+	let apiKey: string | null = null;
+	if (row.encryptedKey !== null || row.keyIv !== null) {
+		if (row.encryptedKey === null || row.keyIv === null) {
+			throw new Error(`Provider ${row.id} has an incomplete encrypted key`);
+		}
+		apiKey = decryptKey({
+			ciphertext: row.encryptedKey,
+			iv: row.keyIv
+		});
+	}
+	return {
+		id: asProviderId(row.id),
+		name: row.name,
+		kind: row.kind as ProviderKind,
+		baseUrl: row.baseUrl,
+		apiKey
+	};
+}
+
 function toConversation(row: ConversationRow): Conversation {
 	return {
 		id: asConversationId(row.id),
@@ -138,6 +158,15 @@ export function createRepositories(db: AppDatabase) {
 				return row ? toProviderSummary(row) : null;
 			},
 
+			getRuntime(id: ProviderId): RuntimeProvider | null {
+				const row = db
+					.select()
+					.from(providers)
+					.where(eq(providers.id, id))
+					.get();
+				return row ? toRuntime(row) : null;
+			},
+
 			listRuntime(): RuntimeProvider[] {
 				return db
 					.select()
@@ -145,27 +174,7 @@ export function createRepositories(db: AppDatabase) {
 					.where(eq(providers.enabled, true))
 					.orderBy(asc(providers.createdAt), sql`rowid ASC`)
 					.all()
-					.map((row) => {
-						let apiKey: string | null = null;
-						if (row.encryptedKey !== null || row.keyIv !== null) {
-							if (row.encryptedKey === null || row.keyIv === null) {
-								throw new Error(
-									`Provider ${row.id} has an incomplete encrypted key`
-								);
-							}
-							apiKey = decryptKey({
-								ciphertext: row.encryptedKey,
-								iv: row.keyIv
-							});
-						}
-						return {
-							id: asProviderId(row.id),
-							name: row.name,
-							kind: row.kind as ProviderKind,
-							baseUrl: row.baseUrl,
-							apiKey
-						};
-					});
+					.map(toRuntime);
 			},
 
 			update(id: ProviderId, input: ProviderInput): ProviderSummary | null {

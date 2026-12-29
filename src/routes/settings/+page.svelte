@@ -1,0 +1,145 @@
+<script lang="ts">
+	import { onMount } from "svelte";
+	import { resolve } from "$app/paths";
+	import ProviderForm from "$lib/components/ProviderForm.svelte";
+	import ProviderList from "$lib/components/ProviderList.svelte";
+	import type { ProviderInput, ProviderSummary } from "$lib/domain/types";
+
+	let providers: ProviderSummary[] = $state([]);
+	let editing: ProviderSummary | null = $state(null);
+	let error: string | null = $state(null);
+
+	async function refresh() {
+		try {
+			const response = await fetch("/api/providers");
+			if (!response.ok) {
+				error = `Failed to load providers: HTTP ${response.status}`;
+				return;
+			}
+			providers = (await response.json()) as ProviderSummary[];
+			error = null;
+		} catch (caught) {
+			error = caught instanceof Error ? caught.message : "Failed to load providers";
+		}
+	}
+
+	onMount(() => {
+		void refresh();
+	});
+
+	async function handleSubmit(input: ProviderInput) {
+		try {
+			const response = await fetch(
+				editing ? `/api/providers/${editing.id}` : "/api/providers",
+				{
+					method: editing ? "PUT" : "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(input)
+				}
+			);
+			if (!response.ok) {
+				error = `Failed to save provider: HTTP ${response.status}`;
+				return;
+			}
+			editing = null;
+			await refresh();
+		} catch (caught) {
+			error = caught instanceof Error ? caught.message : "Failed to save provider";
+		}
+	}
+
+	async function handleToggle(provider: ProviderSummary) {
+		try {
+			const response = await fetch(`/api/providers/${provider.id}`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: provider.name,
+					kind: provider.kind,
+					baseUrl: provider.baseUrl,
+					enabled: !provider.enabled,
+					apiKey: ""
+				} satisfies ProviderInput)
+			});
+			if (!response.ok) {
+				error = `Failed to update provider: HTTP ${response.status}`;
+				return;
+			}
+			await refresh();
+		} catch (caught) {
+			error = caught instanceof Error ? caught.message : "Failed to update provider";
+		}
+	}
+
+	async function handleDelete(provider: ProviderSummary) {
+		if (!window.confirm(`Delete ${provider.name}?`)) return;
+		try {
+			const response = await fetch(`/api/providers/${provider.id}`, {
+				method: "DELETE"
+			});
+			if (!response.ok) {
+				error = `Failed to delete provider: HTTP ${response.status}`;
+				return;
+			}
+			if (editing?.id === provider.id) editing = null;
+			await refresh();
+		} catch (caught) {
+			error = caught instanceof Error ? caught.message : "Failed to delete provider";
+		}
+	}
+</script>
+
+<main class="column">
+	<a class="back" href={resolve("/")}>← Back</a>
+	<h1>Providers</h1>
+	{#if error}
+		<p class="error">{error}</p>
+	{/if}
+	{#key editing?.id ?? "new"}
+		<ProviderForm initial={editing} onSubmit={handleSubmit} onCancel={() => (editing = null)} />
+	{/key}
+	<ProviderList
+		{providers}
+		onToggleEnabled={handleToggle}
+		onEdit={(provider) => (editing = provider)}
+		onDelete={handleDelete}
+	/>
+</main>
+
+<style>
+	.column {
+		max-width: 720px;
+		margin: 0 auto;
+		padding: 24px 24px 48px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+
+	@media (max-width: 640px) {
+		.column {
+			padding: 16px 16px 48px;
+		}
+	}
+
+	.back {
+		color: var(--text-2);
+		text-decoration: none;
+		font-weight: 500;
+	}
+
+	.back:hover {
+		color: var(--text-1);
+	}
+
+	h1 {
+		font-size: 28px;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+
+	.error {
+		color: var(--text-2);
+		font-size: 14px;
+	}
+</style>

@@ -1,0 +1,185 @@
+<script lang="ts">
+	import type { ProviderSummary, ProviderTestResult } from "$lib/domain/types";
+
+	interface Props {
+		providers: ProviderSummary[];
+		onToggleEnabled: (provider: ProviderSummary) => void;
+		onEdit: (provider: ProviderSummary) => void;
+		onDelete: (provider: ProviderSummary) => void;
+	}
+
+	let { providers, onToggleEnabled, onEdit, onDelete }: Props = $props();
+
+	type TestState =
+		| { status: "pending" }
+		| { status: "done"; result: ProviderTestResult };
+
+	let tests = $state<Record<string, TestState>>({});
+
+	function isPending(id: string): boolean {
+		return tests[id]?.status === "pending";
+	}
+
+	function resultFor(id: string): ProviderTestResult | undefined {
+		const state = tests[id];
+		return state?.status === "done" ? state.result : undefined;
+	}
+
+	function modelsFor(id: string): string[] | undefined {
+		const result = resultFor(id);
+		return result?.ok ? result.models : undefined;
+	}
+
+	function messageFor(id: string): string | undefined {
+		const result = resultFor(id);
+		return result && !result.ok ? result.message : undefined;
+	}
+
+	async function test(provider: ProviderSummary) {
+		tests[provider.id] = { status: "pending" };
+		try {
+			const response = await fetch(`/api/providers/${provider.id}/test`, {
+				method: "POST"
+			});
+			if (!response.ok) {
+				tests[provider.id] = {
+					status: "done",
+					result: { ok: false, message: `HTTP ${response.status}` }
+				};
+				return;
+			}
+			tests[provider.id] = {
+				status: "done",
+				result: (await response.json()) as ProviderTestResult
+			};
+		} catch (error) {
+			tests[provider.id] = {
+				status: "done",
+				result: {
+					ok: false,
+					message: error instanceof Error ? error.message : "Test failed"
+				}
+			};
+		}
+	}
+</script>
+
+<div class="list">
+	{#each providers as provider (provider.id)}
+		<article class="card">
+			<div class="head">
+				<h2>{provider.name}</h2>
+				<label class="toggle">
+					<input
+						type="checkbox"
+						checked={provider.enabled}
+						onchange={() => onToggleEnabled(provider)}
+					/>
+					<span>{provider.enabled ? "Enabled" : "Disabled"}</span>
+				</label>
+			</div>
+			<p class="meta">{provider.kind}</p>
+			<p class="meta url">{provider.baseUrl}</p>
+			<div class="actions">
+				<button type="button" onclick={() => test(provider)}>Test</button>
+				<button type="button" onclick={() => onEdit(provider)}>Edit</button>
+				<button type="button" onclick={() => onDelete(provider)}>Delete</button>
+			</div>
+			{#if isPending(provider.id)}
+				<p class="result">Testing…</p>
+			{:else if modelsFor(provider.id)}
+				<ul class="result models">
+					{#each modelsFor(provider.id) ?? [] as modelId (modelId)}
+						<li>{modelId}</li>
+					{/each}
+				</ul>
+			{:else if messageFor(provider.id)}
+				<p class="result">{messageFor(provider.id)}</p>
+			{/if}
+		</article>
+	{/each}
+</div>
+
+<style>
+	.list {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.card {
+		background: var(--surface);
+		border: 1px solid var(--hairline);
+		border-radius: 12px;
+		padding: 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.head h2 {
+		font-size: 16px;
+		font-weight: 600;
+	}
+
+	.toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 13px;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+
+	.toggle input {
+		width: 16px;
+		height: 16px;
+		accent-color: var(--text-1);
+	}
+
+	.meta {
+		font-size: 13px;
+		color: var(--text-2);
+	}
+
+	.meta.url {
+		color: var(--text-3);
+		overflow-wrap: anywhere;
+	}
+
+	.actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 8px;
+	}
+
+	.actions button {
+		padding: 7px 12px;
+		border: 1px solid var(--hairline);
+		border-radius: 10px;
+		font-weight: 500;
+	}
+
+	.result {
+		margin-top: 8px;
+		font-size: 13px;
+		color: var(--text-2);
+	}
+
+	.result.models {
+		list-style: none;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		font-family: var(--font-mono);
+		font-size: 13px;
+	}
+</style>
