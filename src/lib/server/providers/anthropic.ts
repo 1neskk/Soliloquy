@@ -1,32 +1,36 @@
-import type { StreamEvent } from "../../domain/types";
+import type { ModelInfo, StreamEvent } from "../../domain/types";
+import { startMeter } from "./meter";
+import { parseModels } from "./models";
 import type { ChatProvider, ChatRequest, ProviderConfig } from "./types";
 
-function parseModelIds(body: string): string[] {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(body);
-	} catch {
-		throw new Error("Malformed models response: invalid JSON");
-	}
-	if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { data?: unknown }).data)) {
-		throw new Error("Malformed models response: expected a data array");
-	}
-	const ids: string[] = [];
-	for (const entry of (parsed as { data: unknown[] }).data) {
-		if (typeof entry !== "object" || entry === null || typeof (entry as { id?: unknown }).id !== "string") {
-			throw new Error("Malformed models response: expected string model ids");
-		}
-		ids.push((entry as { id: string }).id);
-	}
-	return ids;
+interface Usage {
+	input_tokens?: number;
+	cache_read_input_tokens?: number;
+	cache_creation_input_tokens?: number;
+	output_tokens?: number;
 }
 
-function numberField(value: unknown, key: string): number | undefined {
+/** The figures in one event. A null figure is left out, so it cannot erase an earlier one. */
+function reportedUsage(value: unknown): Usage {
 	if (typeof value !== "object" || value === null) {
-		return undefined;
+		return {};
 	}
-	const field = (value as Record<string, unknown>)[key];
-	return typeof field === "number" ? field : undefined;
+	return Object.fromEntries(
+		Object.entries(value).filter(([, field]) => typeof field === "number")
+	);
+}
+
+/** Prompt and reply. The cached part of the prompt has its own fields, outside `input_tokens`. */
+function contextTokens(usage: Usage): number | null {
+	if (usage.input_tokens === undefined || usage.output_tokens === undefined) {
+		return null;
+	}
+	return (
+		usage.input_tokens +
+		(usage.cache_read_input_tokens ?? 0) +
+		(usage.cache_creation_input_tokens ?? 0) +
+		usage.output_tokens
+	);
 }
 
 export function createAnthropicProvider(
@@ -41,7 +45,7 @@ export function createAnthropicProvider(
 	});
 
 	return {
-		async listModels(): Promise<string[]> {
+		async listModels(): Promise<ModelInfo[]> {
 			const response = await fetchFn(`${baseUrl}/v1/models`, {
 				headers: headers()
 			});
@@ -51,10 +55,11 @@ export function createAnthropicProvider(
 					`Provider request failed with status ${response.status}: ${body.slice(0, 200)}`
 				);
 			}
-			return parseModelIds(await response.text());
+			return parseModels(await response.text());
 		},
 
 		async *streamChat(request: ChatRequest): AsyncIterable<StreamEvent> {
+			const meter = startMeter();
 			let response: Response;
 			try {
 				response = await fetchFn(`${baseUrl}/v1/messages`, {
@@ -97,8 +102,7 @@ export function createAnthropicProvider(
 			let buffer = "";
 			let stopped = false;
 			let currentEvent = "";
-			let promptTokens: number | undefined;
-			let completionTokens: number | undefined;
+			let usage: Usage = {};
 
 			const handleLine = function* (line: string): Generator<StreamEvent, boolean> {
 				const trimmed = line.replace(/\r$/, "");
@@ -135,7 +139,12 @@ export function createAnthropicProvider(
 				}
 				if (type === "message_start") {
 					const message = record.message as Record<string, unknown> | undefined;
-					promptTokens = numberField(message?.usage, "input_tokens") ?? promptTokens;
+					usage = reportedUsage(message?.usage);
+					return false;
+				}
+				if (type === "content_block_start") {
+					// A thinking block opens before its text, so this is the first sign of output.
+					meter.output();
 					return false;
 				}
 				if (type === "content_block_delta") {
@@ -146,24 +155,19 @@ export function createAnthropicProvider(
 					return false;
 				}
 				if (type === "message_delta") {
-					completionTokens = numberField(record.usage, "output_tokens") ?? completionTokens;
+					// Later figures win. Some servers include the cached prefix in the first
+					// `input_tokens` and leave it out here, so a mix of both would count it twice.
+					usage = { ...usage, ...reportedUsage(record.usage) };
 					return false;
 				}
 				if (type === "message_stop") {
-					if (promptTokens !== undefined || completionTokens !== undefined) {
-						const prompt = promptTokens ?? 0;
-						const completion = completionTokens ?? 0;
-						yield {
-							type: "done",
-							usage: {
-								promptTokens: prompt,
-								completionTokens: completion,
-								totalTokens: prompt + completion
-							}
-						};
-					} else {
-						yield { type: "done" };
-					}
+					yield {
+						type: "done",
+						stats: meter.read({
+							contextTokens: contextTokens(usage),
+							outputTokens: usage.output_tokens ?? null
+						})
+					};
 					return true;
 				}
 				return false;

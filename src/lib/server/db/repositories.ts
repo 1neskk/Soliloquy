@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, lt, sql } from "drizzle-orm";
 import type {
 	Conversation,
 	ConversationId,
@@ -12,6 +12,7 @@ import type {
 	ProviderInput,
 	ProviderKind,
 	ProviderSummary,
+	ReplyStats,
 	Role
 } from "../../domain/types";
 import {
@@ -21,7 +22,7 @@ import {
 } from "../../domain/types";
 import { decryptKey, encryptKey } from "../crypto";
 import type { AppDatabase } from "./client";
-import { conversations, messages, providers } from "./schema";
+import { conversations, messages, providers, suggestions } from "./schema";
 
 type ProviderRow = typeof providers.$inferSelect;
 type ConversationRow = typeof conversations.$inferSelect;
@@ -115,7 +116,8 @@ function toMessage(row: MessageRow): Message {
 				? { providerId: asProviderId(row.providerId), modelId: row.modelId }
 				: null,
 		status: row.status as MessageStatus,
-		createdAt: row.createdAt
+		createdAt: row.createdAt,
+		stats: row.stats
 	};
 }
 
@@ -289,6 +291,7 @@ export function createRepositories(db: AppDatabase) {
 			delete(id: ConversationId): boolean {
 				return db.transaction((tx) => {
 					tx.delete(messages).where(eq(messages.conversationId, id)).run();
+					tx.delete(suggestions).run();
 					const result = tx.delete(conversations).where(eq(conversations.id, id)).run();
 					return result.changes > 0;
 				});
@@ -304,7 +307,8 @@ export function createRepositories(db: AppDatabase) {
 					content: input.content,
 					model: input.model,
 					status: input.status,
-					createdAt: nowIso()
+					createdAt: nowIso(),
+					stats: null
 				};
 				db.insert(messages)
 					.values({
@@ -315,7 +319,8 @@ export function createRepositories(db: AppDatabase) {
 						providerId: message.model?.providerId ?? null,
 						modelId: message.model?.modelId ?? null,
 						status: message.status,
-						createdAt: message.createdAt
+						createdAt: message.createdAt,
+						stats: message.stats
 					})
 					.run();
 				return message;
@@ -333,11 +338,45 @@ export function createRepositories(db: AppDatabase) {
 
 			update(
 				id: MessageId,
-				input: { content: string; status: MessageStatus }
+				input: { content: string; status: MessageStatus; stats: ReplyStats | null }
 			): void {
 				db.update(messages)
-					.set({ content: input.content, status: input.status })
+					.set({ content: input.content, status: input.status, stats: input.stats })
 					.where(eq(messages.id, id))
+					.run();
+			}
+		},
+
+		suggestions: {
+			list(): string[] {
+				return db.select().from(suggestions).get()?.prompts ?? [];
+			},
+
+			/**
+			 * Starts an attempt to replace the set, unless one has started since
+			 * newestChatAt. Returns the claim that save() needs, or null when there is
+			 * no attempt to make.
+			 */
+			claim(newestChatAt: string): string | null {
+				const attemptedAt = nowIso();
+				const row = db
+					.insert(suggestions)
+					.values({ id: 1, prompts: [], attemptedAt })
+					.onConflictDoUpdate({
+						target: suggestions.id,
+						set: { attemptedAt },
+						setWhere: lt(suggestions.attemptedAt, newestChatAt)
+					})
+					.returning()
+					.get();
+				return row?.attemptedAt ?? null;
+			},
+
+			/** Drops the prompts when a delete or a newer attempt has ended the claim. */
+			save(claim: string, prompts: string[]): void {
+				db.update(suggestions)
+					.set({ prompts })
+					.where(eq(suggestions.attemptedAt, claim))
 					.run();
 			}
 		}

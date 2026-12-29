@@ -1,4 +1,4 @@
-import type { ProviderId, ProviderKind, StreamEvent } from "../../domain/types";
+import type { ModelInfo, ProviderId, ProviderKind, StreamEvent } from "../../domain/types";
 
 export interface ChatMessage {
 	role: "user" | "assistant" | "system";
@@ -13,7 +13,7 @@ export interface ChatRequest {
 }
 
 export interface ChatProvider {
-	listModels(): Promise<string[]>;
+	listModels(): Promise<ModelInfo[]>;
 	streamChat(request: ChatRequest): AsyncIterable<StreamEvent>;
 }
 

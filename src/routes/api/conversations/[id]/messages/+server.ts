@@ -4,6 +4,7 @@ import { getDatabase } from "$lib/server/db/client";
 import { createRepositories } from "$lib/server/db/repositories";
 import { getChatRegistry } from "$lib/server/chat/registry";
 import { runChat, UnknownProviderError } from "$lib/server/chat/run";
+import { refreshSuggestions } from "$lib/server/chat/suggestions";
 import {
 	modelRefSchema,
 	modelResolves,
@@ -87,6 +88,7 @@ export async function POST({
 
 	const stream = new ReadableStream<Uint8Array>({
 		async start(streamController) {
+			let failed = false;
 			try {
 				for await (const event of events) {
 					if (controller.signal.aborted) {
@@ -96,12 +98,14 @@ export async function POST({
 						new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)
 					);
 					if (event.type === "done" || event.type === "error") {
+						failed = event.type === "error";
 						break;
 					}
 				}
 			} catch {
 				// The run service turns provider failures into error events;
 				// a failure here means the stream itself is gone.
+				failed = true;
 			} finally {
 				release();
 				try {
@@ -109,6 +113,10 @@ export async function POST({
 				} catch {
 					// Already cancelled by the client.
 				}
+			}
+			if (!failed && !controller.signal.aborted) {
+				const provider = getChatRegistry().get(model.providerId);
+				if (provider) void refreshSuggestions({ repositories: repos, provider, model });
 			}
 		},
 		cancel() {

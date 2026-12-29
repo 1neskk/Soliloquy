@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { resolve } from "$app/paths";
+	import Background from "$lib/components/Background.svelte";
 	import ProviderForm from "$lib/components/ProviderForm.svelte";
 	import ProviderList from "$lib/components/ProviderList.svelte";
 	import type { ProviderInput, ProviderSummary } from "$lib/domain/types";
@@ -72,7 +73,6 @@
 	}
 
 	async function handleDelete(provider: ProviderSummary) {
-		if (!window.confirm(`Delete ${provider.name}?`)) return;
 		try {
 			const response = await fetch(`/api/providers/${provider.id}`, {
 				method: "DELETE"
@@ -89,11 +89,13 @@
 	}
 </script>
 
+<Background reading />
+
 <main class="column">
-	<a class="back glass" href={resolve("/")}>← Back</a>
+	<a class="back glass condense" href={resolve("/")}>← Back</a>
 	<h1>Providers</h1>
 	{#if error}
-		<p class="error">{error}</p>
+		<p class="error condense">{error}</p>
 	{/if}
 	{#key editing?.id ?? "new"}
 		<ProviderForm initial={editing} onSubmit={handleSubmit} onCancel={() => (editing = null)} />

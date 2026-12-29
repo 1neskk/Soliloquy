@@ -1,9 +1,9 @@
-import type { ProviderId } from "../domain/types";
+import type { ModelInfo, ProviderId } from "../domain/types";
 
 export interface ModelGroup {
 	providerId: ProviderId;
 	name: string;
-	models: string[];
+	models: ModelInfo[];
 }
 
 export const MAX_TITLE_LENGTH = 100;

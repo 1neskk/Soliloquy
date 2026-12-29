@@ -29,7 +29,7 @@
 	}
 </script>
 
-<form class="form glass" onsubmit={submit}>
+<form class="form glass condense" onsubmit={submit}>
 	<div class="field">
 		<label for="provider-name">Name</label>
 		<input id="provider-name" bind:value={name} type="text" autocomplete="off" required />
@@ -69,6 +69,8 @@
 
 <style>
 	.form {
+		--bead: 0.94;
+
 		border-radius: 28px;
 		padding: 24px;
 		display: flex;

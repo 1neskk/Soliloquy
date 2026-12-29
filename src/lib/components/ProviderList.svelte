@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { ProviderSummary, ProviderTestResult } from "$lib/domain/types";
+	import { linger } from "$lib/linger";
+	import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
 
 	interface Props {
 		providers: ProviderSummary[];
@@ -15,6 +17,7 @@
 		| { status: "done"; result: ProviderTestResult };
 
 	let tests = $state<Record<string, TestState>>({});
+	let confirmDialog: ConfirmDialog;
 
 	function isPending(id: string): boolean {
 		return tests[id]?.status === "pending";
@@ -33,6 +36,18 @@
 	function messageFor(id: string): string | undefined {
 		const result = resultFor(id);
 		return result && !result.ok ? result.message : undefined;
+	}
+
+	async function handleDelete(provider: ProviderSummary, button: HTMLElement) {
+		const confirmed = await confirmDialog.ask(
+			{
+				title: "Delete provider?",
+				text: `"${provider.name}" will be deleted. Its chats stay. This can't be undone.`,
+				action: "Delete"
+			},
+			button
+		);
+		if (confirmed) onDelete(provider);
 	}
 
 	async function test(provider: ProviderSummary) {
@@ -65,8 +80,8 @@
 </script>
 
 <div class="list">
-	{#each providers as provider (provider.id)}
-		<article class="card">
+	{#each providers as provider, index (provider.id)}
+		<article class="card condense" style:--i={index + 1} out:linger>
 			<div class="head">
 				<h2>{provider.name}</h2>
 				<label class="toggle">
@@ -83,22 +98,24 @@
 			<div class="actions">
 				<button type="button" onclick={() => test(provider)}>Test</button>
 				<button type="button" onclick={() => onEdit(provider)}>Edit</button>
-				<button type="button" onclick={() => onDelete(provider)}>Delete</button>
+				<button type="button" onclick={(event) => void handleDelete(provider, event.currentTarget)}>Delete</button>
 			</div>
 			{#if isPending(provider.id)}
 				<p class="result">Testing…</p>
 			{:else if modelsFor(provider.id)}
-				<ul class="result models">
+				<ul class="result models condense">
 					{#each modelsFor(provider.id) ?? [] as modelId (modelId)}
 						<li>{modelId}</li>
 					{/each}
 				</ul>
 			{:else if messageFor(provider.id)}
-				<p class="result">{messageFor(provider.id)}</p>
+				<p class="result condense">{messageFor(provider.id)}</p>
 			{/if}
 		</article>
 	{/each}
 </div>
+
+<ConfirmDialog bind:this={confirmDialog} />
 
 <style>
 	.list {
@@ -116,6 +133,27 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		/* Lets heights animate from and to auto. A flex item also needs min-height to get smaller than its content. */
+		interpolate-size: allow-keywords;
+		min-height: 0;
+		transition:
+			height var(--settle),
+			margin var(--settle),
+			padding var(--settle),
+			opacity 160ms ease-out,
+			scale var(--settle),
+			filter 160ms ease-out;
+	}
+
+	/* A deleted provider evaporates and the cards below move up. The margin takes back the gap. */
+	.card:global([inert]) {
+		height: 0;
+		margin-bottom: -12px;
+		padding-block: 0;
+		overflow: clip;
+		opacity: 0;
+		scale: 0.95;
+		filter: blur(8px);
 	}
 
 	.head {
@@ -168,10 +206,18 @@
 		font-weight: 500;
 	}
 
+	/* A result opens the card. It starts as tall as the line it replaces. */
 	.result {
+		min-height: 0;
 		margin-top: 8px;
+		overflow: clip;
 		font-size: 13px;
 		color: var(--text-2);
+		transition: height var(--settle);
+
+		@starting-style {
+			height: 1lh;
+		}
 	}
 
 	.result.models {
