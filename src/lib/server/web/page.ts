@@ -1,8 +1,8 @@
 import type { LookupAddress } from "node:dns";
-import { lookup as resolve } from "node:dns/promises";
+import { Resolver } from "node:dns/promises";
 import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
-import { BlockList, isIPv4 } from "node:net";
+import { BlockList, isIP, isIPv4 } from "node:net";
 import os from "node:os";
 import { pipeline, type Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip } from "node:zlib";
@@ -51,10 +51,21 @@ const RESERVED = blockList([
 /** The only IPv6 range in public use. Everything outside it is local, mapped, or not assigned. */
 const PUBLIC_IPV6 = blockList(["2000::/3"]);
 
-/** The networks this machine is in. At home, their IPv6 addresses are public ones. */
+/**
+ * The networks this machine is in. At home, their IPv6 addresses are public ones. A provider gives a
+ * home up to a /56, and the address of an interface can name less of it, down to itself alone.
+ */
 function ownNetworks(): BlockList {
 	const interfaces = Object.values(os.networkInterfaces()).flatMap((entries) => entries ?? []);
-	return blockList(interfaces.flatMap((entry) => entry.cidr ?? []));
+	return blockList(
+		interfaces.flatMap(({ address, cidr, family }) => {
+			if (!cidr) return [];
+			if (family === "IPv4") return cidr;
+			// The others are refused anyway. A wide range around ::1 would contain all of IPv4.
+			if (!PUBLIC_IPV6.check(address, "ipv6")) return [];
+			return `${address}/${Math.min(56, Number(cidr.split("/")[1]))}`;
+		})
+	);
 }
 
 function isPublic(address: string): boolean {
@@ -67,12 +78,28 @@ function isPublic(address: string): boolean {
 }
 
 /**
+ * Asks the name servers directly. The lookup of the system has two slots for the whole process, and
+ * names that never answer would keep the providers and the search server waiting.
+ */
+async function resolve(name: string): Promise<LookupAddress[]> {
+	const literal = isIP(name);
+	if (literal) return [{ address: name, family: literal }];
+	const resolver = new Resolver({ timeout: 2000, tries: 2 });
+	const [four, six] = await Promise.allSettled([resolver.resolve4(name), resolver.resolve6(name)]);
+	if (four.status === "rejected" && six.status === "rejected") throw four.reason;
+	return [
+		...(four.status === "fulfilled" ? four.value : []).map((address) => ({ address, family: 4 })),
+		...(six.status === "fulfilled" ? six.value : []).map((address) => ({ address, family: 6 }))
+	];
+}
+
+/**
  * Decides whether a page may be opened. Returns the address to connect to, or throws. The caller has
  * to connect to exactly this address, because the name can lead somewhere else a moment later.
  */
 export async function admit(
 	url: URL,
-	lookup: (name: string, options: { all: true }) => Promise<LookupAddress[]> = resolve
+	lookup: (name: string) => Promise<LookupAddress[]> = resolve
 ): Promise<LookupAddress> {
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
 		throw new Error("Only http and https addresses can be opened.");
@@ -81,7 +108,7 @@ export async function admit(
 	if (url.username || url.password) {
 		throw new Error("An address with a user name or a password cannot be opened.");
 	}
-	const addresses = await lookup(url.hostname.replace(/^\[|\]$/g, ""), { all: true });
+	const addresses = await lookup(url.hostname.replace(/^\[|\]$/g, ""));
 	if (addresses.length === 0 || !addresses.every(({ address }) => isPublic(address))) {
 		throw new Error(`${url.hostname} is not on the public internet.`);
 	}

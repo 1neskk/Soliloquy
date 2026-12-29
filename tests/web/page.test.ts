@@ -85,22 +85,29 @@ describe("admit", () => {
 		});
 	});
 
-	it("refuses the networks that this machine is in", async () => {
+	it.each(["64", "128"])("refuses the home network when the interface has a /%s", async (prefix) => {
+		const entry = { netmask: "", mac: "", internal: false };
 		vi.spyOn(os, "networkInterfaces").mockReturnValue({
+			lo: [
+				{ ...entry, address: "127.0.0.1", family: "IPv4", cidr: "127.0.0.1/8" },
+				{ ...entry, address: "::1", family: "IPv6", cidr: "::1/128", scopeid: 0 }
+			],
 			home: [
 				{
+					...entry,
 					address: "2a02:8071:1:2::5",
-					netmask: "ffff:ffff:ffff:ffff::",
 					family: "IPv6",
-					mac: "",
-					internal: false,
-					cidr: "2a02:8071:1:2::5/64",
+					cidr: `2a02:8071:1:2::5/${prefix}`,
 					scopeid: 0
-				}
+				},
+				{ ...entry, address: "8.8.8.5", family: "IPv4", cidr: "8.8.8.5/29" }
 			]
 		});
-		await expect(admit(new URL("http://[2a02:8071:1:2::99]/"))).rejects.toThrow(NOT_PUBLIC);
-		expect(await admit(new URL("http://[2a02:8071:1:3::99]/"))).toMatchObject({ family: 6 });
+		for (const own of ["[2a02:8071:1:2::5]", "[2a02:8071:1:2::99]", "[2a02:8071:1:ff::1]", "8.8.8.1"]) {
+			await expect(admit(new URL(`http://${own}/`))).rejects.toThrow(NOT_PUBLIC);
+		}
+		expect(await admit(new URL("http://[2a02:8071:1:100::1]/"))).toMatchObject({ family: 6 });
+		expect(await admit(new URL("http://8.8.8.8/"))).toMatchObject({ family: 4 });
 	});
 
 	it("refuses other schemes, other ports, and credentials, whatever the name leads to", async () => {
