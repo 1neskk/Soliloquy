@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { isStreamEvent, readStreamEvents } from "../../src/lib/chat/stream";
 import type { StreamEvent } from "../../src/lib/domain/types";
 
+const done: StreamEvent = {
+	type: "done",
+	stats: { contextTokens: 2, tokensPerSecond: null, durationMs: 1234.5 }
+};
+
 function responseFromChunks(chunks: string[]): Response {
 	const encoder = new TextEncoder();
 	const stream = new ReadableStream<Uint8Array>({
@@ -28,12 +33,12 @@ describe("readStreamEvents", () => {
 		const events = await collect(
 			responseFromChunks([
 				'data: {"type":"token","text":"Hello"}\n\n',
-				'data: {"type":"done"}\n\n'
+				`data: ${JSON.stringify(done)}\n\n`
 			])
 		);
 		expect(events).toEqual([
 			{ type: "token", text: "Hello" },
-			{ type: "done" }
+			done
 		]);
 	});
 
@@ -42,15 +47,12 @@ describe("readStreamEvents", () => {
 			responseFromChunks([
 				'data: {"type":"token","te',
 				'xt":"Hi"}\n',
-				"\n" + 'data: {"type":"done","usage":{"promptTokens":1,"completionTokens":1,"totalTokens":2}}\n\n'
+				`\ndata: ${JSON.stringify(done)}\n\n`
 			])
 		);
 		expect(events).toEqual([
 			{ type: "token", text: "Hi" },
-			{
-				type: "done",
-				usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }
-			}
+			done
 		]);
 	});
 
@@ -60,12 +62,12 @@ describe("readStreamEvents", () => {
 				"data: {not json}\n\n",
 				'data: {"type":"token","text":"after"}\n\n',
 				"data: [DONE]\n\n",
-				'data: {"type":"done"}\n\n'
+				`data: ${JSON.stringify(done)}\n\n`
 			])
 		);
 		expect(events).toEqual([
 			{ type: "token", text: "after" },
-			{ type: "done" }
+			done
 		]);
 	});
 
@@ -91,9 +93,11 @@ describe("readStreamEvents", () => {
 describe("isStreamEvent", () => {
 	it("accepts the three event shapes and rejects others", () => {
 		expect(isStreamEvent({ type: "token", text: "a" })).toBe(true);
-		expect(isStreamEvent({ type: "done" })).toBe(true);
+		expect(isStreamEvent(done)).toBe(true);
 		expect(isStreamEvent({ type: "error", message: "m" })).toBe(true);
 		expect(isStreamEvent({ type: "token" })).toBe(false);
+		expect(isStreamEvent({ type: "done" })).toBe(false);
+		expect(isStreamEvent({ type: "done", stats: null })).toBe(false);
 		expect(isStreamEvent({ type: "nope" })).toBe(false);
 		expect(isStreamEvent("done")).toBe(false);
 		expect(isStreamEvent(null)).toBe(false);

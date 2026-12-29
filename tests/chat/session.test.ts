@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatSession, running } from "../../src/lib/chat/session.svelte";
-import { asConversationId, asProviderId, type StreamEvent } from "../../src/lib/domain/types";
+import {
+	asConversationId,
+	asProviderId,
+	type ReplyStats,
+	type StreamEvent
+} from "../../src/lib/domain/types";
 
 const model = { providerId: asProviderId("p"), modelId: "m" };
+const stats: ReplyStats = { contextTokens: 3, tokensPerSecond: 41.5, durationMs: 1234.5 };
 
 interface OpenStream {
 	emit: (event: StreamEvent) => void;
@@ -40,7 +46,7 @@ function send(session: ChatSession, content: string) {
 
 function finish(id: string, text: string) {
 	streams.get(id)!.emit({ type: "token", text });
-	streams.get(id)!.emit({ type: "done" });
+	streams.get(id)!.emit({ type: "done", stats });
 	streams.get(id)!.end();
 }
 
@@ -103,6 +109,18 @@ describe("ChatSession", () => {
 		finish("b", "done");
 		await otherDone;
 		expect(other.messages[1]).toMatchObject({ content: "done", status: "complete" });
+	});
+
+	it("puts the stats on the reply when it is done, and on nothing else", async () => {
+		const session = new ChatSession(asConversationId("a"));
+		const done = send(session, "one");
+		await vi.waitFor(() => expect(streams.has("a")).toBe(true));
+		expect(session.messages.map((m) => m.stats)).toEqual([null, null]);
+
+		finish("a", "reply");
+		await done;
+
+		expect(session.messages.map((m) => m.stats)).toEqual([null, stats]);
 	});
 
 	it("leaves the running set when the provider fails", async () => {

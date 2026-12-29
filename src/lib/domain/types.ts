@@ -49,9 +49,24 @@ export interface ModelRef {
 	modelId: string;
 }
 
+export interface ModelInfo {
+	id: string;
+	/** Context window in tokens. Null when the provider does not report it. */
+	contextLength: number | null;
+}
+
 export type Role = "user" | "assistant" | "system";
 
 export type MessageStatus = "complete" | "streaming" | "aborted" | "error";
+
+/** What a finished reply cost. Null fields are figures the provider did not report. */
+export interface ReplyStats {
+	/** Prompt and reply, thinking included. This is what the chat fills in the KV cache. */
+	contextTokens: number | null;
+	tokensPerSecond: number | null;
+	/** From the request to the last token. */
+	durationMs: number;
+}
 
 export interface Message {
 	id: MessageId;
@@ -61,6 +76,8 @@ export interface Message {
 	model: ModelRef | null;
 	status: MessageStatus;
 	createdAt: string;
+	/** Null for user messages, unfinished replies, and replies stored before stats existed. */
+	stats: ReplyStats | null;
 }
 
 export interface Conversation {
@@ -72,15 +89,9 @@ export interface Conversation {
 	updatedAt: string;
 }
 
-export interface Usage {
-	promptTokens: number;
-	completionTokens: number;
-	totalTokens: number;
-}
-
 export type StreamEvent =
 	| { type: "token"; text: string }
-	| { type: "done"; usage?: Usage }
+	| { type: "done"; stats: ReplyStats }
 	| { type: "error"; message: string };
 
 export type RunState =

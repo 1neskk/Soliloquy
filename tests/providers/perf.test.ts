@@ -85,7 +85,7 @@ describe("OpenAI provider stream performance", () => {
 		expect(tokens[9_999]).toEqual({ type: "token", text: "t9999" });
 		expect(events.at(-1)).toEqual({
 			type: "done",
-			usage: { promptTokens: 10, completionTokens: 10_000, totalTokens: 10_010 }
+			stats: expect.objectContaining({ contextTokens: 10_010 })
 		});
 		expect(maxGap).toBeLessThan(200);
 	}, 60_000);

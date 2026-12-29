@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asConversationId, type StreamEvent } from "../../src/lib/domain/types";
 import { closeDatabase, getDatabase, type AppDatabase } from "../../src/lib/server/db/client";
 import { createRepositories } from "../../src/lib/server/db/repositories";
+import { getChatRegistry } from "../../src/lib/server/chat/registry";
 import {
 	GET as listConversations,
 	POST as createConversation
@@ -20,15 +21,18 @@ import {
 import { POST as postMessage } from "../../src/routes/api/conversations/[id]/messages/+server";
 import { POST as suggestTitle } from "../../src/routes/api/conversations/[id]/title/+server";
 import { GET as listModels } from "../../src/routes/api/models/+server";
+import { GET as listSuggestions } from "../../src/routes/api/suggestions/+server";
 
 let dir: string;
 let db: AppDatabase;
 let server: Server;
 let savedSecret: string | undefined;
 let providerId: string;
-let lastChatRequest: { model: string; messages: { role: string; content: string }[] };
+let chatRequests: { model: string; messages: { role: string; content: string }[] }[];
 /** When set, the mock answers a chat request with this text at once. */
 let instantReply: string | null;
+let replyGate: Promise<void>;
+let failReplies: boolean;
 
 function startMockServer(): Promise<Server> {
 	const mock = createServer((request, response) => {
@@ -40,11 +44,18 @@ function startMockServer(): Promise<Server> {
 		if (request.method === "POST" && request.url === "/chat/completions") {
 			let body = "";
 			request.on("data", (chunk) => (body += chunk));
-			request.on("end", () => (lastChatRequest = JSON.parse(body)));
+			request.on("end", () => chatRequests.push(JSON.parse(body)));
+			if (failReplies) {
+				response.writeHead(500);
+				request.on("end", () => response.end("Overloaded"));
+				return;
+			}
 			response.writeHead(200, { "Content-Type": "text/event-stream" });
 			if (instantReply !== null) {
 				const delta = { choices: [{ index: 0, delta: { content: instantReply } }] };
-				request.on("end", () => response.end(`data: ${JSON.stringify(delta)}\n\ndata: [DONE]\n\n`));
+				const frames = `data: ${JSON.stringify(delta)}\n\ndata: [DONE]\n\n`;
+				const gate = replyGate;
+				request.on("end", () => void gate.then(() => response.end(frames)));
 				return;
 			}
 			response.write(
@@ -76,7 +87,10 @@ function startMockServer(): Promise<Server> {
 }
 
 beforeEach(async () => {
+	chatRequests = [];
 	instantReply = null;
+	replyGate = Promise.resolve();
+	failReplies = false;
 	savedSecret = process.env.PROVIDER_KEY_SECRET;
 	process.env.PROVIDER_KEY_SECRET = Buffer.from(randomBytes(32)).toString("base64");
 	dir = mkdtempSync(join(tmpdir(), "llm-chat-api-"));
@@ -272,8 +286,8 @@ describe("POST /api/conversations/[id]/title", () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ title: "Two Tides a Day" });
-		expect(lastChatRequest.model).toBe("mock-model-2");
-		expect(lastChatRequest.messages.at(-1)?.content).toContain("Why are there two tides a day?");
+		expect(chatRequests.at(-1)?.model).toBe("mock-model-2");
+		expect(chatRequests.at(-1)?.messages.at(-1)?.content).toContain("Why are there two tides a day?");
 		const stored = createRepositories(db);
 		expect(stored.conversations.get(asConversationId(id))?.title).toBe("Kept");
 		expect(stored.messages.listByConversation(asConversationId(id))).toHaveLength(1);
@@ -302,7 +316,14 @@ describe("GET /api/models", () => {
 		const response = await listModels();
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual([
-			{ providerId, name: "mock", models: ["mock-model", "mock-model-2"] }
+			{
+				providerId,
+				name: "mock",
+				models: [
+					{ id: "mock-model", contextLength: null },
+					{ id: "mock-model-2", contextLength: null }
+				]
+			}
 		]);
 	});
 });
@@ -322,7 +343,11 @@ describe("POST /api/conversations/[id]/messages", () => {
 			{ type: "token", text: ", world!" },
 			{
 				type: "done",
-				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+				stats: {
+					contextTokens: 8,
+					tokensPerSecond: expect.any(Number),
+					durationMs: expect.any(Number)
+				}
 			}
 		]);
 		const messages = createRepositories(db).messages.listByConversation(
@@ -351,7 +376,11 @@ describe("POST /api/conversations/[id]/messages", () => {
 			{ type: "token", text: ", world!" },
 			{
 				type: "done",
-				usage: { promptTokens: 5, completionTokens: 3, totalTokens: 8 }
+				stats: {
+					contextTokens: 8,
+					tokensPerSecond: expect.any(Number),
+					durationMs: expect.any(Number)
+				}
 			}
 		]);
 		const messages = createRepositories(db).messages.listByConversation(
@@ -419,5 +448,255 @@ describe("POST /api/conversations/[id]/messages", () => {
 			await new Promise((resolve) => setTimeout(resolve, 25));
 		}
 		expect(assistant).toMatchObject({ content: "Hello", status: "aborted" });
+	});
+});
+
+describe("GET /api/suggestions", () => {
+	const HOUR_MS = 60 * 60 * 1000;
+	const FIRST = ["Why are there two tides?", "How do submarines float?", "What is a haiku?"];
+	const SECOND = ["Who invented zero?", "How does yeast work?", "Why is Mars red?"];
+
+	const THREE_TITLES = "Poems\nSubmarines\nTides";
+	async function makeThreeChats() {
+		const oldest = await makeConversation({ title: "Tides" });
+		await makeConversation({ title: "Submarines" });
+		const newest = await makeConversation({ title: "Poems" });
+		return { oldest: oldest.id, newest: newest.id };
+	}
+
+	async function storedSuggestions() {
+		return (await listSuggestions().json()) as string[];
+	}
+
+	async function waitForSuggestions(prompts: string[]) {
+		await vi.waitFor(async () => expect(await storedSuggestions()).toEqual(prompts));
+	}
+
+	async function reply(id: string) {
+		return readSseEvents(
+			await postMessage({ request: jsonRequest({ content: "Hi" }), params: { id } })
+		);
+	}
+
+	function requestContents() {
+		return chatRequests.map((request) => request.messages.at(-1)?.content);
+	}
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it("returns prompts from the model that answered, based on chats with its provider", async () => {
+		const other = createRepositories(db).providers.create({
+			name: "other",
+			kind: "openai-compatible",
+			baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+			enabled: true,
+			apiKey: ""
+		});
+		getChatRegistry().reload();
+		await makeConversation({ title: "Tides" });
+		await makeConversation({ title: "Submarines\n\nand boats" });
+		await makeConversation({
+			title: "Private",
+			model: { providerId: other.id, modelId: "mock-model" }
+		});
+		const { id } = await makeConversation({ title: "Poems" });
+		expect(await storedSuggestions()).toEqual([]);
+
+		const response = await postMessage({
+			request: jsonRequest({ content: "Hi", model: { providerId, modelId: "mock-model-2" } }),
+			params: { id }
+		});
+		await vi.waitFor(() => expect(chatRequests).toHaveLength(1));
+		instantReply = [
+			"Two topics are tides and submarines.",
+			"Here are three prompts:",
+			"```text",
+			'1. "Why are there two tides?"',
+			"- **How do submarines float?**",
+			"3.5 mm or USB-C headphones?",
+			"```",
+			""
+		].join("\n");
+		expect((await readSseEvents(response)).at(-1)?.type).toBe("done");
+
+		await waitForSuggestions([
+			"Why are there two tides?",
+			"How do submarines float?",
+			"3.5 mm or USB-C headphones?"
+		]);
+		expect(requestContents()).toEqual(["Hi", "Poems\nSubmarines and boats\nTides"]);
+		expect(chatRequests[1].model).toBe("mock-model-2");
+	});
+
+	it("asks after the first chat, then again only after a new chat", async () => {
+		const { id: first } = await makeConversation({ title: "Tides" });
+		instantReply = FIRST.join("\n");
+		await reply(first);
+		await waitForSuggestions(FIRST);
+
+		instantReply = SECOND.join("\n");
+		vi.setSystemTime(Date.now() + 48 * HOUR_MS);
+		await reply(first);
+		const { id: second } = await makeConversation({ title: "Submarines" });
+		vi.setSystemTime(Date.now() + 1);
+		await reply(second);
+
+		await waitForSuggestions(SECOND);
+		expect(requestContents()).toEqual(["Hi", "Tides", "Hi", "Hi", "Submarines\nTides"]);
+	});
+
+	it("does not ask again for a new chat with another provider", async () => {
+		const other = createRepositories(db).providers.create({
+			name: "other",
+			kind: "openai-compatible",
+			baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+			enabled: true,
+			apiKey: ""
+		});
+		getChatRegistry().reload();
+		const { id } = await makeConversation({ title: "Tides" });
+		instantReply = FIRST.join("\n");
+		await reply(id);
+		await waitForSuggestions(FIRST);
+
+		vi.setSystemTime(Date.now() + 1);
+		const { id: otherId } = await makeConversation({
+			title: "Private",
+			model: { providerId: other.id, modelId: "mock-model" }
+		});
+		vi.setSystemTime(Date.now() + 1);
+		instantReply = SECOND.join("\n");
+		await reply(id);
+		await reply(otherId);
+
+		await waitForSuggestions(SECOND);
+		expect(requestContents()).toEqual(["Hi", "Tides", "Hi", "Hi", "Private"]);
+	});
+
+	it("keeps the set after an unusable reply and retries after the next new chat", async () => {
+		const { id: first } = await makeConversation({ title: "Tides" });
+		instantReply = FIRST.join("\n");
+		await reply(first);
+		await waitForSuggestions(FIRST);
+
+		vi.setSystemTime(Date.now() + 1);
+		const { id: second } = await makeConversation({ title: "Submarines" });
+		vi.setSystemTime(Date.now() + 1);
+		instantReply = "Why is Mars red?\nWhy is Mars red?\nWho invented zero?";
+		await reply(second);
+		await vi.waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+		expect(await storedSuggestions()).toEqual(FIRST);
+
+		instantReply = SECOND.join("\n");
+		await reply(second);
+		vi.setSystemTime(Date.now() + 1);
+		const { id: third } = await makeConversation({ title: "Poems" });
+		vi.setSystemTime(Date.now() + 1);
+		await reply(third);
+
+		await waitForSuggestions(SECOND);
+		expect(requestContents()).toEqual([
+			"Hi",
+			"Tides",
+			"Hi",
+			"Submarines\nTides",
+			"Hi",
+			"Hi",
+			THREE_TITLES
+		]);
+	});
+
+	it("drops the result of an attempt that a newer one overtook", async () => {
+		const { id: first } = await makeConversation({ title: "Tides" });
+		instantReply = FIRST.join("\n");
+		await reply(first);
+		let release = () => {};
+		replyGate = new Promise((resolve) => (release = resolve));
+		await vi.waitFor(() => expect(chatRequests).toHaveLength(2));
+
+		replyGate = Promise.resolve();
+		instantReply = SECOND.join("\n");
+		vi.setSystemTime(Date.now() + 1);
+		const { id: second } = await makeConversation({ title: "Submarines" });
+		vi.setSystemTime(Date.now() + 1);
+		await reply(second);
+		await waitForSuggestions(SECOND);
+
+		release();
+		await reply(second);
+		expect(await storedSuggestions()).toEqual(SECOND);
+		expect(requestContents()).toEqual(["Hi", "Tides", "Hi", "Submarines\nTides", "Hi"]);
+	});
+
+	it("starts no attempt after a reply that failed or was stopped", async () => {
+		const { newest } = await makeThreeChats();
+
+		failReplies = true;
+		expect((await reply(newest)).at(-1)?.type).toBe("error");
+		failReplies = false;
+
+		const stopped = await postMessage({ request: jsonRequest({ content: "Hi" }), params: { id: newest } });
+		const reader = stopped.body!.getReader();
+		await reader.read();
+		await reader.cancel();
+		await vi.waitFor(() =>
+			expect(
+				createRepositories(db).messages.listByConversation(asConversationId(newest)).at(-1)?.status
+			).toBe("aborted")
+		);
+
+		instantReply = FIRST.join("\n");
+		await reply(newest);
+		await waitForSuggestions(FIRST);
+		expect(requestContents()).toEqual(["Hi", "Hi", "Hi", THREE_TITLES]);
+	});
+
+	it("empties the set when a chat is deleted", async () => {
+		instantReply = FIRST.join("\n");
+		const { oldest, newest } = await makeThreeChats();
+		await reply(newest);
+		await waitForSuggestions(FIRST);
+
+		deleteConversation({ params: { id: oldest } });
+		expect(await storedSuggestions()).toEqual([]);
+	});
+
+	it("drops the result of an attempt that a delete interrupted", async () => {
+		const { id: deleted } = await makeConversation({ title: "Tides" });
+		await makeConversation({ title: "Submarines" });
+		await makeConversation({ title: "Kites" });
+		const { id } = await makeConversation({ title: "Poems" });
+
+		instantReply = FIRST.join("\n");
+		await reply(id);
+		let release = () => {};
+		replyGate = new Promise((resolve) => (release = resolve));
+		await vi.waitFor(() => expect(chatRequests).toHaveLength(2));
+		deleteConversation({ params: { id: deleted } });
+
+		replyGate = Promise.resolve();
+		instantReply = SECOND.join("\n");
+		expect(await storedSuggestions()).toEqual([]);
+		await reply(id);
+		await waitForSuggestions(SECOND);
+
+		release();
+		await reply(id);
+		expect(await storedSuggestions()).toEqual(SECOND);
+		expect(requestContents()).toEqual([
+			"Hi",
+			"Poems\nKites\nSubmarines\nTides",
+			"Hi",
+			"Poems\nKites\nSubmarines",
+			"Hi"
+		]);
 	});
 });

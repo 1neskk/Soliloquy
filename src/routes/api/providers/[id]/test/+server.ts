@@ -31,7 +31,7 @@ export async function POST({ params }: { params: { id: string } }) {
 	}
 	try {
 		const models = await buildProvider(runtime).listModels();
-		return Response.json({ ok: true, models });
+		return Response.json({ ok: true, models: models.map((model) => model.id) });
 	} catch (error) {
 		return Response.json({
 			ok: false,

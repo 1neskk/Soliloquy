@@ -1,6 +1,7 @@
 import { MAX_TITLE_LENGTH } from "../../chat/types";
 import type { Message } from "../../domain/types";
 import type { ChatProvider } from "../providers/types";
+import { askModel } from "./ask";
 
 const TITLE_PROMPT =
 	"Write a title for the conversation in the user's message. Do not answer the conversation. Use at most six words, in the language of the conversation. Reply with the title only, without quotes or a final period.";
@@ -24,18 +25,13 @@ export async function suggestTitle(input: {
 		.join("\n\n")
 		.slice(0, MAX_TRANSCRIPT_CHARS);
 
-	let reply = "";
-	for await (const event of input.provider.streamChat({
+	const reply = await askModel({
+		provider: input.provider,
 		modelId: input.modelId,
 		systemPrompt: TITLE_PROMPT,
-		messages: [{ role: "user", content: transcript }],
+		content: transcript,
 		signal: input.signal
-	})) {
-		if (event.type === "error") throw new Error(event.message);
-		if (event.type === "token") reply += event.text;
-	}
-	// Adapters end quietly on abort, so a timeout would otherwise look like an empty reply.
-	if (input.signal.aborted) throw new Error("The model took too long");
+	});
 
 	const title = reply
 		.trim()

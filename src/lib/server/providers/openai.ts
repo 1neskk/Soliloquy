@@ -1,24 +1,13 @@
-import type { StreamEvent, Usage } from "../../domain/types";
+import type { ModelInfo, StreamEvent } from "../../domain/types";
+import { startMeter } from "./meter";
+import { parseModels } from "./models";
 import type { ChatProvider, ChatRequest, ProviderConfig } from "./types";
 
-function parseModelIds(body: string): string[] {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(body);
-	} catch {
-		throw new Error("Malformed models response: invalid JSON");
-	}
-	if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { data?: unknown }).data)) {
-		throw new Error("Malformed models response: expected a data array");
-	}
-	const ids: string[] = [];
-	for (const entry of (parsed as { data: unknown[] }).data) {
-		if (typeof entry !== "object" || entry === null || typeof (entry as { id?: unknown }).id !== "string") {
-			throw new Error("Malformed models response: expected string model ids");
-		}
-		ids.push((entry as { id: string }).id);
-	}
-	return ids;
+interface Usage {
+	totalTokens: number;
+	completionTokens: number;
+	/** The part of the completion that is reasoning. */
+	reasoningTokens: number;
 }
 
 function toUsage(value: unknown): Usage | null {
@@ -26,18 +15,19 @@ function toUsage(value: unknown): Usage | null {
 		return null;
 	}
 	const usage = value as Record<string, unknown>;
-	if (
-		typeof usage.prompt_tokens !== "number" ||
-		typeof usage.completion_tokens !== "number" ||
-		typeof usage.total_tokens !== "number"
-	) {
+	if (typeof usage.completion_tokens !== "number" || typeof usage.total_tokens !== "number") {
 		return null;
 	}
+	const details = usage.completion_tokens_details as Record<string, unknown> | null | undefined;
 	return {
-		promptTokens: usage.prompt_tokens,
+		totalTokens: usage.total_tokens,
 		completionTokens: usage.completion_tokens,
-		totalTokens: usage.total_tokens
+		reasoningTokens: typeof details?.reasoning_tokens === "number" ? details.reasoning_tokens : 0
 	};
+}
+
+function isText(value: unknown): value is string {
+	return typeof value === "string" && value !== "";
 }
 
 export function createOpenAiProvider(
@@ -50,7 +40,7 @@ export function createOpenAiProvider(
 		config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {};
 
 	return {
-		async listModels(): Promise<string[]> {
+		async listModels(): Promise<ModelInfo[]> {
 			const response = await fetchFn(`${baseUrl}/models`, {
 				headers: authHeaders()
 			});
@@ -60,7 +50,7 @@ export function createOpenAiProvider(
 					`Provider request failed with status ${response.status}: ${body.slice(0, 200)}`
 				);
 			}
-			return parseModelIds(await response.text());
+			return parseModels(await response.text());
 		},
 
 		async *streamChat(request: ChatRequest): AsyncIterable<StreamEvent> {
@@ -69,6 +59,7 @@ export function createOpenAiProvider(
 				...request.messages
 			];
 
+			const meter = startMeter();
 			let response: Response;
 			try {
 				response = await fetchFn(`${baseUrl}/chat/completions`, {
@@ -110,6 +101,7 @@ export function createOpenAiProvider(
 			const decoder = new TextDecoder();
 			let buffer = "";
 			let stopped = false;
+			let reasoningStreamed = false;
 
 			const handleLine = function* (line: string): Generator<StreamEvent, boolean> {
 				const trimmed = line.replace(/\r$/, "");
@@ -118,6 +110,7 @@ export function createOpenAiProvider(
 				}
 				const payload = trimmed.slice(5).trim();
 				if (payload === "[DONE]") {
+					yield { type: "done", stats: meter.read({ contextTokens: null, outputTokens: null }) };
 					return true;
 				}
 				let chunk: unknown;
@@ -137,12 +130,25 @@ export function createOpenAiProvider(
 				const delta = first && typeof first.delta === "object" && first.delta !== null
 					? (first.delta as Record<string, unknown>)
 					: undefined;
-				if (typeof delta?.content === "string" && delta.content !== "") {
+				if (isText(delta?.reasoning_content) || isText(delta?.reasoning)) {
+					reasoningStreamed = true;
+					meter.output();
+				}
+				if (isText(delta?.content)) {
+					meter.output();
 					yield { type: "token", text: delta.content };
 				}
 				const usage = toUsage(record.usage);
 				if (usage) {
-					yield { type: "done", usage };
+					// Hidden reasoning ran before the first output, outside the time the speed covers.
+					const hiddenTokens = reasoningStreamed ? 0 : usage.reasoningTokens;
+					yield {
+						type: "done",
+						stats: meter.read({
+							contextTokens: usage.totalTokens,
+							outputTokens: usage.completionTokens - hiddenTokens
+						})
+					};
 					return true;
 				}
 				return false;

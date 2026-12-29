@@ -65,7 +65,7 @@
 	{#if modelId}
 		<button
 			type="button"
-			class="icon-btn"
+			class="icon-btn condense"
 			aria-label="Suggest a title with {modelId}"
 			title="Suggest a title with {modelId}"
 			disabled={suggesting}
@@ -74,7 +74,7 @@
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9zM19 15v5M16.5 17.5h5"/></svg>
 		</button>
 	{/if}
-	<button type="submit" class="icon-btn" aria-label="Save title">
+	<button type="submit" class="icon-btn condense" aria-label="Save title">
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
 	</button>
 </form>
@@ -85,8 +85,6 @@
 		align-items: center;
 		flex: 1;
 		min-width: 0;
-		/* Matches a chat row, so the list does not move. */
-		height: 61px;
 		padding: 0 8px 0 4px;
 	}
 
@@ -102,6 +100,18 @@
 		color: inherit;
 		font: inherit;
 		font-weight: 500;
+	}
+
+	/* The title stays where it was and the field forms around it. */
+	input {
+		animation: well var(--settle);
+		transition: opacity var(--settle);
+	}
+
+	@keyframes well {
+		from {
+			background-color: transparent;
+		}
 	}
 
 	input[aria-busy="true"],
